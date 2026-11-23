@@ -1781,7 +1781,7 @@ function classifyStall(st, evs, loads, bufferSamples, estimates, seeks, quality)
 }
 
 function generateFindings(ctx) {
-  const { stalls, loads, estimates, quality, drops, vstData } = ctx;
+  const { stalls, loads, estimates, quality, drops, vstData, events } = ctx;
   const findings = [];
 
   stalls.forEach((st, idx) => {
@@ -1866,6 +1866,91 @@ function generateFindings(ctx) {
       start: 0,
       end: vstData.vstMs
     });
+  }
+
+  /* ── L6 & L7: segment gap/overlap and period join analysis correlated with stalls ── */
+  if (events && events.length > 0) {
+    const periodTransitions = [];
+    for (const e of events) {
+      const cat = (e.cat || e.category || '').toUpperCase();
+      const ev = e.event;
+      const d = e.details || e;
+      if ((cat === 'TIMELINE' && ev === 'PeriodTransition') || ev === 'PeriodTransition') {
+        periodTransitions.push({
+          timeMs: e.rel != null ? e.rel : (e.tMs || 0),
+          periodId: d.periodId,
+          periodIndex: d.periodIndex,
+          periodStartMs: d.periodStartMs,
+          previousPeriodEndMs: d.previousPeriodEndMs
+        });
+      }
+    }
+
+    // Period join gap/overlap detection
+    for (const pt of periodTransitions) {
+      if (pt.periodStartMs != null && pt.previousPeriodEndMs != null) {
+        const delta = pt.periodStartMs - pt.previousPeriodEndMs;
+        if (Math.abs(delta) > 40) {
+          const type = delta > 0 ? 'gap' : 'overlap';
+          const correlatedStall = (stalls || []).find(st => Math.abs(st.start - pt.timeMs) <= 2000 || Math.abs(st.end - pt.timeMs) <= 2000);
+          findings.push({
+            id: 'join-' + pt.timeMs,
+            type: 'timeline',
+            severity: correlatedStall ? 'CRITICAL' : 'INFO',
+            icon: delta > 0 ? '⚠️' : '🔀',
+            title: `Period Join ${type.toUpperCase()}: ${Math.abs(delta)} ms @ ${fmtDur(pt.timeMs)} (${correlatedStall ? 'Stall Correlated' : 'Benign'})`,
+            desc: `Period join ${type} of ${Math.abs(delta)} ms at period ${pt.periodId ?? pt.periodIndex}. ` + (correlatedStall ? `Correlated with a stall starting at ${fmtDur(correlatedStall.start)}.` : `No correlated stall within 2 s.`),
+            action: correlatedStall ? 'Inspect DASH manifest period boundary timing and segment continuity.' : 'Discontinuity absorbed by buffer.',
+            start: Math.max(0, pt.timeMs - 1000),
+            end: pt.timeMs + 1000
+          });
+        }
+      }
+    }
+
+    // Segment gap/overlap detection per track (> 40ms)
+    const segsByTrack = {};
+    for (const e of events) {
+      const cat = (e.cat || e.category || '').toUpperCase();
+      const ev = e.event;
+      if (cat !== 'CHUNK' || (ev !== 'Loaded' && ev !== 'ChunkLoaded' && ev !== 'LoadCompleted')) continue;
+      const d = e.details || e;
+      const mStart = Number(d.mediaStartMs != null ? d.mediaStartMs : d.mediaStartTimeMs);
+      const mEnd = Number(d.mediaEndMs != null ? d.mediaEndMs : d.mediaEndTimeMs);
+      if (isNaN(mStart) || isNaN(mEnd) || mStart >= mEnd) continue;
+      const trk = String(d.trackType || 'VIDEO');
+      const tRel = e.rel != null ? e.rel : (e.tMs || 0);
+      (segsByTrack[trk] = segsByTrack[trk] || []).push({
+        start: mStart,
+        end: mEnd,
+        timeMs: tRel,
+        chunkId: d.chunkId
+      });
+    }
+
+    for (const trk of Object.keys(segsByTrack)) {
+      const segs = segsByTrack[trk];
+      segs.sort((a, b) => a.start - b.start);
+      for (let i = 1; i < segs.length; i++) {
+        const prev = segs[i - 1], curr = segs[i];
+        const delta = curr.start - prev.end;
+        if (Math.abs(delta) > 40) {
+          const type = delta > 0 ? 'gap' : 'overlap';
+          const correlatedStall = (stalls || []).find(st => Math.abs(st.start - curr.timeMs) <= 2000 || Math.abs(st.end - curr.timeMs) <= 2000);
+          findings.push({
+            id: `seg-${trk}-${curr.timeMs}-${i}`,
+            type: 'network',
+            severity: correlatedStall ? 'CRITICAL' : 'INFO',
+            icon: delta > 0 ? '⚠️' : '🔀',
+            title: `Segment ${type.toUpperCase()}: ${Math.abs(delta)} ms in ${trk} @ ${fmtDur(curr.timeMs)} (${correlatedStall ? 'Stall Correlated' : 'Benign'})`,
+            desc: `Segment ${type} of ${Math.abs(delta)} ms in ${trk} track between media times ${fmtDur(prev.end)} and ${fmtDur(curr.start)}. ` + (correlatedStall ? `Correlated with stall starting at ${fmtDur(correlatedStall.start)}.` : `Benign: no stall within 2 s.`),
+            action: correlatedStall ? 'Check packaging/encoding alignment for discontinuity and segment drift.' : 'Sub-second variance tolerated by player buffer.',
+            start: Math.max(0, curr.timeMs - 1000),
+            end: curr.timeMs + 1000
+          });
+        }
+      }
+    }
   }
 
   return findings;
@@ -2179,6 +2264,12 @@ function analyse(raw){
       const rich=evs.find(x=>x.event==='PositionDiscontinuity'&&x.rel===e.rel&&x.details?.oldPositionMs!=null)||e;
       markers.push({t:e.rel,type:'seek',from:rich.details?.oldPositionMs,to:rich.details?.newPositionMs});
     }
+    else if(e.event==='PositionDiscontinuity'&&(e.details?.reason===0)){
+      markers.push({t:e.rel,type:'period',periodIndex:e.details?.periodIndex,txt:'period transition'});
+    }
+    else if(e.event==='PeriodTransition'){
+      markers.push({t:e.rel,type:'period',periodId:e.details?.periodId,periodIndex:e.details?.periodIndex,periodStartMs:e.details?.periodStartMs,txt:'period '+(e.details?.periodId||e.details?.periodIndex||'')});
+    }
     else if(e.event==='SessionReleased')markers.push({t:e.rel,type:e.cat==='drm'?'drmrel':'release'});
   }
   /* quality switches */
@@ -2216,7 +2307,7 @@ function analyse(raw){
 
   const manifestStartEvt=evs.find(e=>e.event==='LoadStarted'&&e.details?.dataType==='manifest');
   const manifestEnd=(evs.find(e=>e.event==='LoadCompleted'&&e.details?.dataType==='manifest')||{}).rel??t0;
-  const timelineEvt=evs.find(e=>e.event==='Changed'&&e.details?.periodCount!=null);
+  const timelineEvt=evs.find(e=>(e.event==='Refresh'&&(e.details?.periodCount!=null||e.periodCount!=null))||(e.event==='Changed'&&e.details?.periodCount!=null));
   const tracksEvt=evs.find(e=>e.event==='Changed'&&Array.isArray(e.details?.groups))||evs.find(e=>e.event==='Enabled');
   const vdEvt=evs.find(e=>e.event==='VideoDecoderInitialized');
   const decStart=vdEvt?Math.max(t0,vdEvt.rel-(vdEvt.details?.initializationDurationMs||0)):null;
@@ -2365,7 +2456,7 @@ function analyse(raw){
   }
   if (aggMismatch.length) console.warn('[profiler] aggregates differ from events:', aggMismatch.join('; '));
 
-  const findings = generateFindings({ stalls, loads, estimates, quality, drops, vstData: kpis._vstData });
+  const findings = generateFindings({ stalls, loads, estimates, quality, drops, vstData: kpis._vstData, events: evs });
 
   const firstFrameEvt=evs.find(e=>e.event==='RenderedFirstFrame')||null;
   const estTrust=computeEstimateTrust(estimates,loads);
@@ -3003,8 +3094,8 @@ const BRAIN_COLORS={preparing:'#8b949e',selecting:'#bc4c8f',drm:'#f78166',buffer
 const BRAIN_LABELS={preparing:'PREPARING',selecting:'SELECTING',drm:'DRM',buffering:'INIT BUFFER',playing:'PLAYING',rebuffer:'REBUFFER',seeking:'SEEKING',paused:'PAUSED',idle:'IDLE'};
 
 /* ═══ TIMELINE: curated tracks (all helpers prefixed tl) ═══ */
-const TL={on:{state:1,stall:1,qual:1,bw:1,seg:1,err:1,buf:1,mark:1,seek:1,net:1},detail:false,_ev:null,_n:-1,_nl:-1,_c:null};
-const TL_TRACKS=[['state','Playback state','#3fb950'],['stall','Stalls','#da3633'],['err','Errors','#ff5252'],['qual','Rendition','#a371f7'],['bw','Bandwidth','#58a6ff'],['seg','Segments','#79c0ff'],['buf','Buffer','#3fb950'],['mark','Markers','#e3b341'],['seek','Seeks','#ff9e64'],['net','Network','#1f6feb']];
+const TL={on:{state:1,stall:1,qual:1,bw:1,seg:1,err:1,buf:1,mark:1,seek:1,net:1,live:1},detail:false,_ev:null,_n:-1,_nl:-1,_c:null};
+const TL_TRACKS=[['state','Playback state','#3fb950'],['stall','Stalls','#da3633'],['err','Errors','#ff5252'],['qual','Rendition','#a371f7'],['bw','Bandwidth','#58a6ff'],['seg','Segments','#79c0ff'],['buf','Buffer','#3fb950'],['mark','Markers','#e3b341'],['seek','Seeks','#ff9e64'],['net','Network','#1f6feb'],['live','Live Window','#388bfd']];
 const TL_STATE_COL={playing:'#3fb950',buffering:'#d29922',paused:'#6e7681',ended:'#bc4c8f',idle:'#30363d'};
 const TL_NET_ORDER=['video','audio','manifest','media_initialization','license','other'];
 const TL_NET_NAME={video:'Video',audio:'Audio',manifest:'Manifest',media_initialization:'Init',license:'License',other:'Media'};
@@ -3050,6 +3141,20 @@ function tlCache(){
   const lanes={};
   for(const l of S.loads){const k=LANE_DEFS[Math.min(l.lane,LANE_DEFS.length-1)].key;(lanes[k]=lanes[k]||[]).push(l)}
   c.lanes=lanes;
+
+  /* live manifest refreshes and period transitions */
+  const refreshes = ev.filter(e => {
+    const c = String(e.cat || e.category || '').toUpperCase();
+    return e.event === 'Refresh' || (c === 'MANIFEST' && e.event === 'Refresh');
+  });
+  const transitions = ev.filter(e => {
+    const c = String(e.cat || e.category || '').toUpperCase();
+    return e.event === 'PeriodTransition' || (c === 'TIMELINE' && e.event === 'PeriodTransition') || (e.event === 'PositionDiscontinuity' && e.details && e.details.reason === 0);
+  });
+  c.refreshes = refreshes;
+  c.transitions = transitions;
+  c.hasLive = refreshes.length > 0 || transitions.length > 0;
+
   TL._c=c;TL._ev=S.events;TL._n=S.events.length;TL._nl=S.loads.length;
   return c;
 }
@@ -3065,6 +3170,7 @@ function tlLayout(){
   if(TL.on.buf)add('buf',30);
   if(TL.on.mark)add('mark',18);
   if(TL.on.seek)add('seek',Math.max(14,(S.seeks||[]).length*12+2));
+  if(TL.on.live&&c.hasLive)add('live',20);
   if(TL.on.net){const lanes=TL_NET_ORDER.filter(k=>c.lanes[k]);add('net',Math.max(1,lanes.length)*TL_NETROW,{lanes})}
   return {rows,H:Math.max(24,y)};
 }
@@ -3332,6 +3438,7 @@ function tlDraw(ctx,W,H){
       if(S.firstFrame)items.push({t:S.firstFrame.rel,g:'★',col:'#58a6ff',txt:'1st frame'});
       for(const t of c.seeks)items.push({t,g:'◆',col:'#e3b341',txt:'seek'});
       for(const d of c.sw)items.push({t:d.t,g:'⇄',col:'#d2a8ff',txt:'switch'});
+      for(const tr of (c.transitions||[]))items.push({t:tr.rel,g:'⚑',col:'#f0883e',txt:'period '+(tr.details?.periodId||tr.details?.periodIndex||tr.periodId||tr.periodIndex||'')});
       for(const b of c.bursts)items.push({t:b.start,drop:b.n,col:b.nearSwitch?'#ff7b72':'#f0883e',txt:'-'+b.n+' fr'+(b.nearSwitch?' near switch':''),ring:b.nearSwitch});
       items.sort((a,b)=>a.t-b.t);
       let le=0;ctx.font='8px ui-monospace,monospace';ctx.textAlign='left';ctx.textBaseline='middle';
@@ -3387,13 +3494,69 @@ function tlDraw(ctx,W,H){
           }
         }
       });
+    }else if(r.key==='live'){
+      const ref=c.refreshes||[];
+      const trans=c.transitions||[];
+      if(!ref.length&&!trans.length){
+        ctx.fillStyle='#484f58';ctx.fillText('no live window data',4,top+body/2);
+      }else{
+        for(let i=0;i<ref.length;i++){
+          const rf=ref[i];
+          const nextT=(i+1<ref.length)?ref[i+1].rel:c.end;
+          const x0=xOf(rf.rel),x1=xOf(nextT);
+          const xa=Math.max(0,x0),xb=Math.min(W,x1);
+          if(xb>xa){
+            ctx.fillStyle='rgba(56,139,253,0.25)';
+            ctx.fillRect(xa,top+2,Math.max(2,xb-xa),body-4);
+            ctx.strokeStyle='#388bfd';ctx.lineWidth=1;
+            ctx.strokeRect(xa+0.5,top+2.5,Math.max(2,xb-xa)-1,body-5);
+          }
+          const wStart=rf.details?.liveWindowStartMs??rf.liveWindowStartMs;
+          const wEnd=rf.details?.liveWindowEndMs??rf.liveWindowEndMs;
+          if(wStart!=null&&wEnd!=null&&x0>=0&&x0<=W){
+            const txt='win '+fmtDur(wEnd-wStart);
+            ctx.fillStyle='#79c0ff';ctx.font='7px ui-monospace,monospace';
+            ctx.fillText(txt,Math.max(xa+3,2),top+body/2+2);
+          }
+        }
+        for(const tr of trans){
+          const x=xOf(tr.rel);
+          if(x>=0&&x<=W){
+            ctx.strokeStyle='#f0883e';ctx.lineWidth=1.5;ctx.setLineDash([2,2]);
+            ctx.beginPath();ctx.moveTo(x+0.5,top);ctx.lineTo(x+0.5,bot);ctx.stroke();ctx.setLineDash([]);
+            const pid=tr.details?.periodId||tr.details?.periodIndex||tr.periodId||tr.periodIndex;
+            ctx.fillStyle='#f0883e';ctx.font='7px ui-monospace,monospace';
+            ctx.fillText('P'+(pid!=null?pid:''),x+3,top+8);
+          }
+        }
+      }
+      const refCount=ref.length,transCount=trans.length;
+      info((refCount?refCount+' refresh'+(refCount>1?'es':''):'')+(refCount&&transCount?' · ':'')+(transCount?transCount+' transition'+(transCount>1?'s':''):''));
+    }
+    ctx.restore();
+  }
+  if(c.transitions&&c.transitions.length>0){
+    ctx.save();
+    ctx.strokeStyle='rgba(240,136,62,0.35)';ctx.lineWidth=1;ctx.setLineDash([3,3]);
+    for(const tr of c.transitions){
+      const x=xOf(tr.rel);
+      if(x>=0&&x<=W){
+        ctx.beginPath();ctx.moveTo(x+0.5,0);ctx.lineTo(x+0.5,H);ctx.stroke();
+      }
     }
     ctx.restore();
   }
 }
 function tlRefresh(){
   const lg=document.getElementById('tlLegend');
-  if(lg)for(const b of lg.querySelectorAll('button[data-k]')){const k=b.dataset.k,on=k==='detail'?TL.detail:!!TL.on[k];b.setAttribute('aria-pressed',on);b.style.opacity=on?'1':'0.45'}
+  if(lg){
+    const hasLive=tlCache().hasLive;
+    for(const b of lg.querySelectorAll('button[data-k]')){
+      const k=b.dataset.k,on=k==='detail'?TL.detail:!!TL.on[k];
+      b.setAttribute('aria-pressed',on);b.style.opacity=on?'1':'0.45';
+      if(k==='live')b.style.display=hasLive?'':'none';
+    }
+  }
   panels.forEach((p,i)=>{if(p===tlPanel||i===0)return;p.canvas.closest('.panel').style.display=TL.detail?'':'none'});
   layoutPanels();
 }
@@ -4723,12 +4886,14 @@ const MARKER_META={
   qswitch:{label:'QUALITY SWITCH',desc:'ABR changed bitrate',emoji:'⇄'},
   aswitch:{label:'AUDIO SWITCH',desc:'selected audio track changed',emoji:'⇄'},
   tswitch:{label:'SUBTITLE SWITCH',desc:'selected subtitle track changed',emoji:'⇄'},
+  period:{label:'PERIOD TRANSITION',desc:'timeline transitioned to next period',emoji:'⚑'},
 };
 function markerTip(m){
   const meta=MARKER_META[m.type]||{label:m.type,desc:'',emoji:'•'};
   let extra='';
   if(m.type==='firstframe'&&S.events[0])extra=`<div class="row"><span class="k">time-to-first-frame</span> ${fmtDur(m.t-S.events[0].rel)}</div>`;
   if(m.type==='seek')extra=`<div class="row"><span class="k">from → to</span> ${fmtDur(m.from)} → ${fmtDur(m.to)}</div>`;
+  if(m.type==='period')extra=(m.periodId!=null?`<div class="row"><span class="k">period id</span> ${esc(m.periodId)}</div>`:'')+(m.periodIndex!=null?`<div class="row"><span class="k">period index</span> ${m.periodIndex}</div>`:'')+(m.periodStartMs!=null?`<div class="row"><span class="k">period start</span> ${fmtDur(m.periodStartMs)}</div>`:'');
   if(m.type==='qswitch')extra=`<div class="row"><span class="k">bitrate</span> ${fmtKbps(m.from)} → ${fmtKbps(m.to)}</div>${m.sel!=null?`<div class="row"><span class="k">reason</span> ${SELREASON[m.sel]||m.sel}</div>`:''}${m.buf!=null?`<div class="row"><span class="k">buffer at switch</span> ${fmtDur(m.buf)}</div>`:''}`;
   if(m.type==='aswitch')extra=`<div class="row"><span class="k">bitrate</span> ${fmtKbps(m.from)} → ${fmtKbps(m.to)}</div>${m.lang?`<div class="row"><span class="k">language</span> ${esc(m.lang)}</div>`:''}${m.sel!=null?`<div class="row"><span class="k">reason</span> ${SELREASON[m.sel]||m.sel}</div>`:''}`;
   if(m.type==='tswitch')extra=(m.lang?`<div class="row"><span class="k">language</span> ${esc(m.lang)}</div>`:'')+(m.sel!=null?`<div class="row"><span class="k">reason</span> ${SELREASON[m.sel]||m.sel}</div>`:'');
@@ -5620,6 +5785,7 @@ function bootstrap(raw){
   renderDiagnosis();
   buildDeviceReport();
   renderDeviceReport();
+  tlRefresh();
   layoutPanels();
   setView(0,tlHomeEnd(S.events,S.fullRange));
 }

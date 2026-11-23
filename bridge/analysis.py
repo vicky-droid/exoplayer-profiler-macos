@@ -171,3 +171,170 @@ def _result(base, value, ok, message, marker_ms=None):
     if marker_ms is not None:
         out["markerMs"] = marker_ms
     return out
+
+
+def detect_segment_gaps_and_overlaps(events, tolerance_ms=5):
+    """Detect segment gaps and overlaps (> tolerance_ms) per track and at period joins (plan L6).
+
+    Args:
+        events: List of event dicts (raw or normalised)
+        tolerance_ms: Tolerance in milliseconds to absorb timescale rounding (default 5ms)
+
+    Returns:
+        List of finding dicts:
+        {
+            "boundary_ms": int,
+            "media_time_ms": int,
+            "delta_ms": int,         # positive for gap, negative for overlap
+            "type": "gap" | "overlap",
+            "track": str,
+            "is_period_join": bool,
+            "period_id": str | None,
+            "message": str
+        }
+    """
+    findings = []
+
+    # 1. Collect period transitions if any
+    period_transitions = []
+    for e in events:
+        cat = e.get("cat") or e.get("category")
+        ev = e.get("event")
+        details = e.get("details") or e
+        if (cat == "TIMELINE" and ev == "PeriodTransition") or ev == "PeriodTransition":
+            period_transitions.append({
+                "time_ms": e.get("rel") if "rel" in e else e.get("tMs", 0),
+                "period_id": details.get("periodId"),
+                "period_index": details.get("periodIndex"),
+                "period_start_ms": details.get("periodStartMs"),
+                "previous_period_end_ms": details.get("previousPeriodEndMs"),
+            })
+
+    # Period join checks from period transition events directly (if previousPeriodEndMs and periodStartMs are present)
+    for pt in period_transitions:
+        p_start = pt.get("period_start_ms")
+        prev_end = pt.get("previous_period_end_ms")
+        if p_start is not None and prev_end is not None:
+            delta = p_start - prev_end
+            if abs(delta) > tolerance_ms:
+                ftype = "gap" if delta > 0 else "overlap"
+                findings.append({
+                    "boundary_ms": pt["time_ms"],
+                    "media_time_ms": prev_end,
+                    "delta_ms": delta,
+                    "type": ftype,
+                    "track": "ALL",
+                    "is_period_join": True,
+                    "period_id": pt.get("period_id"),
+                    "message": f"Period join {ftype} of {abs(delta)} ms at period {pt.get('period_id') or pt.get('period_index')}"
+                })
+
+    # 2. Extract segments per track
+    segments_by_track = {}
+    for e in events:
+        cat = e.get("cat") or e.get("category")
+        ev = e.get("event")
+        if cat != "CHUNK" or ev not in ("Loaded", "ChunkLoaded", "LoadCompleted"):
+            continue
+        details = e.get("details") or e
+        media_start = details.get("mediaStartMs")
+        media_end = details.get("mediaEndMs")
+        if media_start is None or media_end is None:
+            continue
+        track = details.get("trackType") or "UNKNOWN"
+        time_ms = e.get("rel") if "rel" in e else e.get("tMs", 0)
+        segments_by_track.setdefault(track, []).append({
+            "chunk_id": details.get("chunkId"),
+            "media_start": media_start,
+            "media_end": media_end,
+            "time_ms": time_ms,
+        })
+
+    # 3. For each track, sort by mediaStartMs and detect gap/overlap
+    for track, segs in segments_by_track.items():
+        segs.sort(key=lambda s: s["media_start"])
+        for i in range(1, len(segs)):
+            prev = segs[i - 1]
+            curr = segs[i]
+            delta = curr["media_start"] - prev["media_end"]
+            if abs(delta) > tolerance_ms:
+                ftype = "gap" if delta > 0 else "overlap"
+                # Check if this boundary coincides with a period transition
+                is_join = False
+                matched_pid = None
+                for pt in period_transitions:
+                    if pt.get("period_start_ms") is not None and abs(curr["media_start"] - pt["period_start_ms"]) <= tolerance_ms:
+                        is_join = True
+                        matched_pid = pt.get("period_id")
+                        break
+                    if pt.get("previous_period_end_ms") is not None and abs(prev["media_end"] - pt["previous_period_end_ms"]) <= tolerance_ms:
+                        is_join = True
+                        matched_pid = pt.get("period_id")
+                        break
+
+                findings.append({
+                    "boundary_ms": curr["time_ms"],
+                    "media_time_ms": prev["media_end"],
+                    "delta_ms": delta,
+                    "type": ftype,
+                    "track": track,
+                    "is_period_join": is_join,
+                    "period_id": matched_pid,
+                    "message": f"Segment {ftype} of {abs(delta)} ms in {track} track between {prev['media_end']} ms and {curr['media_start']} ms" +
+                               (f" (period join {matched_pid})" if is_join else "")
+                })
+
+    return findings
+
+
+def correlate_findings_with_events(findings, events, window_ms=2000):
+    """Correlate L6 gap/overlap findings with nearby stall/discontinuity/format events (plan L7).
+
+    Attaches 'correlated_events' (sorted nearest first) and updates 'status' to
+    'correlated' or 'benign in this capture'.
+    """
+    correlated_findings = []
+
+    for finding in findings:
+        f_copy = dict(finding)
+        b_ms = f_copy.get("boundary_ms", 0)
+        nearby = []
+
+        for e in events:
+            cat = e.get("cat") or e.get("category")
+            ev = e.get("event")
+            t = e.get("rel") if "rel" in e else e.get("tMs", 0)
+            diff = abs(t - b_ms)
+            if diff <= window_ms:
+                is_candidate = False
+                if cat == "TIMELINE" and ev in ("PositionDiscontinuity", "PeriodTransition"):
+                    is_candidate = True
+                elif cat == "PLAYBACK" and (ev in ("Stall", "Buffering") or (ev == "PlaybackStateChanged" and (e.get("details") or {}).get("playbackState") in (2, "BUFFERING"))):
+                    is_candidate = True
+                elif cat == "TRACKS" and ev in ("TracksChanged", "DownstreamFormatChanged", "TrackSwitch"):
+                    is_candidate = True
+                elif cat in ("VIDEO", "AUDIO") and ev in ("InputFormat", "FormatChanged", "DownstreamFormatChanged"):
+                    is_candidate = True
+
+                if is_candidate:
+                    nearby.append({
+                        "event": e,
+                        "time_diff_ms": diff,
+                        "rel_ms": t,
+                        "cat": cat,
+                        "name": ev
+                    })
+
+        nearby.sort(key=lambda item: item["time_diff_ms"])
+        f_copy["correlated_events"] = nearby
+        if nearby:
+            f_copy["status"] = "correlated"
+            f_copy["summary"] = f"Correlated with {len(nearby)} event(s) within {window_ms} ms (nearest: {nearby[0]['name']} at {nearby[0]['rel_ms']} ms)"
+        else:
+            f_copy["status"] = "benign in this capture"
+            f_copy["summary"] = "no correlated event"
+
+        correlated_findings.append(f_copy)
+
+    return correlated_findings
+

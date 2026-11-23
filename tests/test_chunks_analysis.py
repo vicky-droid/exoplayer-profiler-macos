@@ -178,5 +178,77 @@ class SessionLookupTest(unittest.TestCase):
         self.assertEqual(events, [])
 
 
+class GapOverlapAnalysisTest(unittest.TestCase):
+    def test_contiguous_segments_and_sub_tolerance_produce_no_findings(self):
+        events = [
+            {"rel": 100, "cat": "CHUNK", "event": "Loaded", "details": {"chunkId": 1, "trackType": "VIDEO", "mediaStartMs": 0, "mediaEndMs": 2000}},
+            {"rel": 200, "cat": "CHUNK", "event": "Loaded", "details": {"chunkId": 2, "trackType": "VIDEO", "mediaStartMs": 2000, "mediaEndMs": 4000}},
+            {"rel": 300, "cat": "CHUNK", "event": "Loaded", "details": {"chunkId": 3, "trackType": "VIDEO", "mediaStartMs": 4003, "mediaEndMs": 6000}},
+        ]
+        findings = analysis.detect_segment_gaps_and_overlaps(events, tolerance_ms=5)
+        self.assertEqual(len(findings), 0)
+
+    def test_synthetic_event_list_with_40ms_gap_and_40ms_overlap(self):
+        events = [
+            {"rel": 100, "cat": "CHUNK", "event": "Loaded", "details": {"chunkId": 1, "trackType": "VIDEO", "mediaStartMs": 0, "mediaEndMs": 2000}},
+            {"rel": 200, "cat": "CHUNK", "event": "Loaded", "details": {"chunkId": 2, "trackType": "VIDEO", "mediaStartMs": 2040, "mediaEndMs": 4000}},
+            {"rel": 300, "cat": "CHUNK", "event": "Loaded", "details": {"chunkId": 3, "trackType": "VIDEO", "mediaStartMs": 3960, "mediaEndMs": 5960}},
+        ]
+        findings = analysis.detect_segment_gaps_and_overlaps(events, tolerance_ms=5)
+        self.assertEqual(len(findings), 2)
+
+        gap = [f for f in findings if f["type"] == "gap"][0]
+        self.assertEqual(gap["delta_ms"], 40)
+        self.assertEqual(gap["boundary_ms"], 200)
+        self.assertEqual(gap["media_time_ms"], 2000)
+        self.assertFalse(gap["is_period_join"])
+
+        overlap = [f for f in findings if f["type"] == "overlap"][0]
+        self.assertEqual(overlap["delta_ms"], -40)
+        self.assertEqual(overlap["boundary_ms"], 300)
+        self.assertEqual(overlap["media_time_ms"], 4000)
+        self.assertFalse(overlap["is_period_join"])
+
+    def test_period_join_with_overlap_flagged_as_join(self):
+        events = [
+            {"rel": 1000, "cat": "TIMELINE", "event": "PeriodTransition", "details": {
+                "periodId": "p1", "periodIndex": 1, "periodStartMs": 29960, "previousPeriodEndMs": 30000
+            }},
+            {"rel": 900, "cat": "CHUNK", "event": "Loaded", "details": {"chunkId": 1, "trackType": "VIDEO", "mediaStartMs": 28000, "mediaEndMs": 30000}},
+            {"rel": 1000, "cat": "CHUNK", "event": "Loaded", "details": {"chunkId": 2, "trackType": "VIDEO", "mediaStartMs": 29960, "mediaEndMs": 32000}},
+        ]
+        findings = analysis.detect_segment_gaps_and_overlaps(events, tolerance_ms=5)
+        self.assertTrue(any(f["is_period_join"] and f["type"] == "overlap" and f["period_id"] == "p1" for f in findings))
+
+    def test_correlation_attaches_stall_and_flags_benign(self):
+        gap_finding = {
+            "boundary_ms": 1000,
+            "media_time_ms": 2000,
+            "delta_ms": 40,
+            "type": "gap",
+            "track": "VIDEO",
+            "is_period_join": False,
+        }
+
+        events_with_stall = [
+            {"rel": 1300, "cat": "PLAYBACK", "event": "Stall", "details": {}},
+            {"rel": 4000, "cat": "PLAYBACK", "event": "Stall", "details": {}},
+        ]
+        correlated = analysis.correlate_findings_with_events([gap_finding], events_with_stall, window_ms=2000)
+        self.assertEqual(len(correlated), 1)
+        self.assertEqual(correlated[0]["status"], "correlated")
+        self.assertEqual(len(correlated[0]["correlated_events"]), 1)
+        self.assertEqual(correlated[0]["correlated_events"][0]["rel_ms"], 1300)
+
+        events_no_nearby = [
+            {"rel": 5000, "cat": "PLAYBACK", "event": "Stall", "details": {}},
+        ]
+        benign = analysis.correlate_findings_with_events([gap_finding], events_no_nearby, window_ms=2000)
+        self.assertEqual(len(benign), 1)
+        self.assertEqual(benign[0]["status"], "benign in this capture")
+        self.assertEqual(benign[0]["summary"], "no correlated event")
+        self.assertEqual(len(benign[0]["correlated_events"]), 0)
+
+
 if __name__ == "__main__":
     unittest.main()
