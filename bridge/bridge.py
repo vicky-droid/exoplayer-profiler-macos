@@ -31,7 +31,7 @@ from bridge.schema import (
     normalise_event,
     validate_session_document,
 )
-from bridge import analysis, chunks, ffprobe
+from bridge import adcheck, analysis, chunks, ffprobe
 
 DEFAULT_TAGS = ["PlaybackProfiler", "ExoPlayer"]
 DEFAULT_TAG = "PlaybackProfiler"
@@ -629,6 +629,9 @@ class UploadHandler(BaseHTTPRequestHandler):
         if path == "/api/ffprobe":
             self._handle_ffprobe()
             return
+        if path == "/api/ad-check":
+            self._handle_ad_check()
+            return
         if path.startswith("/api/v3/sessions/") and path.endswith("/analysis"):
             self._handle_session_api(path, method="POST")
             return
@@ -815,6 +818,34 @@ class UploadHandler(BaseHTTPRequestHandler):
             self._send_json({"status": "error", "message": str(e)}, status=400)
             return
         self._send_json({"status": "ok", "results": results})
+
+    def _handle_ad_check(self):
+        # The ad tag is named by uriHash and read from the session. A URL in the body is ignored (plan 16).
+        bridge = getattr(self.server, "bridge", None)
+        try:
+            body = self._read_json_body()
+        except (ValueError, json.JSONDecodeError) as e:
+            self._send_json({"status": "error", "message": f"Invalid request: {e}"}, status=400)
+            return
+        if not isinstance(body, dict):
+            self._send_json({"status": "error", "message": "Invalid request: a JSON object is required."}, status=400)
+            return
+        session_id = body.get("sessionId")
+        if not isinstance(session_id, str) or not session_id:
+            self._send_json({"status": "error", "message": "Session not found"}, status=404)
+            return
+        events, redacted, found = find_session_events(bridge, session_id)
+        if not found:
+            self._send_json({"status": "error", "message": "Session not found"}, status=404)
+            return
+        try:
+            result = adcheck.run_ad_check(
+                events, body.get("uriHash"), redacted=redacted, opener=adcheck.build_opener(),
+            )
+        except ffprobe.ProbeError as e:
+            self._send_json({"status": "error", "message": str(e)}, status=400)
+            return
+        self._send_json({"status": "ok", **result})
 
     def do_DELETE(self):
         path = self.path.split("?", 1)[0]

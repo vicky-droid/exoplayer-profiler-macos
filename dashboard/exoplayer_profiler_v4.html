@@ -5367,10 +5367,19 @@ function renderTable(){
       if(typeof v==='object')return k+': '+JSON.stringify(v).slice(0,80);
       return k+': '+v;
     }).filter(Boolean).join(' · ');
-    return `<tr data-i="${e.idx}"><td class="time">${e.rel.toFixed(0)}</td><td class="cat td-cat-${CAT_ORDER.indexOf(e.cat)}">${e.cat.toUpperCase()}</td><td class="evt">${esc(e.event)}</td><td>${e.thread||'main'}</td><td class="det">${esc(det)}</td></tr>`;
+    /* ad tag rows get a "check ad" button; the result is a row under it (plan 16, T5) */
+    const hash=(String(e.cat||e.category||'').toUpperCase()==='ADS'&&e.event==='TagRequested'&&typeof d.uriHash==='string'&&d.uriHash)?d.uriHash:null;
+    const btn=hash?` <button type="button" class="ad-check-btn" data-hash="${esc(hash)}" style="font-size:.72rem;margin-left:6px">check ad</button>`:'';
+    const mainRow=`<tr data-i="${e.idx}"><td class="time">${e.rel.toFixed(0)}</td><td class="cat td-cat-${CAT_ORDER.indexOf(e.cat)}">${e.cat.toUpperCase()}</td><td class="evt">${esc(e.event)}</td><td>${e.thread||'main'}</td><td class="det">${esc(det)}${btn}</td></tr>`;
+    const res=hash&&S.adCheck&&S.adCheck[hash];
+    return mainRow+(res?`<tr class="adcheck-row"><td colspan="5">${adCheckHtml(res)}</td></tr>`:'');
   }).join('');
   tableEl.querySelectorAll('th').forEach(th=>{
     th.onclick=()=>{if(S.tableSort.key===th.dataset.k)S.tableSort.dir*=-1;else S.tableSort={key:th.dataset.k,dir:1};renderTable()};
+  });
+  tableEl.querySelectorAll('.ad-check-btn').forEach(btn=>{
+    /* stop here so the row's own click (which jumps the timeline) does not fire */
+    btn.onclick=ev=>{ev.stopPropagation();runAdCheck(btn.dataset.hash);};
   });
   tableEl.querySelectorAll('tr[data-i]').forEach(tr=>{
     tr.onclick=()=>{
@@ -5381,6 +5390,46 @@ function renderTable(){
       closeModal();
     };
   });
+}
+/* ── Ad tag check (plan 16, T5): POST /api/ad-check with the session id and the tag's uriHash.
+   The bridge reads the URL from the session. Only the result is shown; query strings are never shown. ── */
+function adCheckHtml(res){
+  if(res.status==='loading')return '<span class="adcheck-msg">Checking ad tag…</span>';
+  if(res.status==='error')return '<span style="color:#f78166">'+esc(res.msg)+'</span>';
+  const r=res.body||{};
+  const lines=[];
+  lines.push('<b>'+esc(r.kind==='vast'?'VAST tag':'VMAP')+'</b> · tag '+esc(r.tag||'')+(r.tagStatus!=null?' · HTTP '+esc(r.tagStatus):''));
+  if(r.error)lines.push('<span style="color:#f78166">⚠ '+esc(r.error)+'</span>');
+  if(r.summary)lines.push('breaks with ads: '+esc(r.summary.breaksWithAds)+' / '+esc(r.summary.breaks));
+  for(const b of (r.breaks||[])){
+    lines.push('· break '+esc(b.timeOffset||'—')+' '+esc(b.breakType||'')+(b.inline?' (inline VAST)':''));
+    for(const s of (b.chain||[])){
+      const bits=[];
+      if(s.status!=null)bits.push('HTTP '+esc(s.status));
+      if(s.parsed){bits.push('VAST '+esc(s.version||'?'));if(s.isWrapper)bits.push('wrapper');bits.push('ads '+esc(s.ads));bits.push('media '+esc(s.mediaFiles));}
+      if(s.error)bits.push('<span style="color:#f78166">⚠ '+esc(s.error)+'</span>');
+      lines.push('&nbsp;&nbsp;↳ '+esc(s.url||'')+(bits.length?' · '+bits.join(' · '):''));
+    }
+  }
+  return '<div style="font-size:.78rem;line-height:1.5;padding:4px 0">'+lines.join('<br>')+'</div>';
+}
+async function runAdCheck(hash){
+  S.adCheck=S.adCheck||{};
+  const sid=probeSessionId();
+  if(!sid){S.adCheck[hash]={status:'error',msg:'Session id unknown. Open this session from the bridge dashboard.'};return renderTable();}
+  if(S.adCheck[hash]&&S.adCheck[hash].status==='loading')return;
+  S.adCheck[hash]={status:'loading'};
+  renderTable();
+  try{
+    const resp=await fetch('/api/ad-check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:sid,uriHash:hash})});
+    const body=await resp.json().catch(()=>null);
+    if(!body)throw new Error('Needs the live bridge. Open this dashboard from the bridge (port 9091).');
+    if(body.status!=='ok')throw new Error(body.message||('HTTP '+resp.status));
+    S.adCheck[hash]={status:'ok',body};
+  }catch(err){
+    S.adCheck[hash]={status:'error',msg:String(err&&err.message||err)};
+  }
+  renderTable();
 }
 let currentCsvContent = '';
 function exportCsv(){
