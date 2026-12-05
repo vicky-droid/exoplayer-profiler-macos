@@ -168,6 +168,28 @@ class ParserTest(unittest.TestCase):
 
 class RunAdCheckTest(unittest.TestCase):
 
+    def test_single_break_fetches_only_its_vast(self):
+        opener = FakeOpener({
+            TAG_URL: (200, VMAP_OK),
+            "https://ads.example.test/vast/pre?x=1": (200, VAST_INLINE),
+            "https://ads.example.test/vast/inline": (200, VAST_INLINE),
+        })
+        result = adcheck.run_ad_check([tag_event()], TAG_HASH, opener=opener, follow_vast=False, break_index=0)
+        self.assertIsNone(result["error"])
+        self.assertEqual(result["breakIndex"], 0)
+        self.assertEqual(len(result["breaks"]), 1)
+        self.assertEqual(result["breaks"][0]["chain"][0]["ads"], 1)
+        self.assertNotIn("report", result)
+        self.assertEqual(opener.requested, [TAG_URL, "https://ads.example.test/vast/pre?x=1"])
+
+    def test_single_break_out_of_range_is_refused_without_vast_request(self):
+        opener = FakeOpener({TAG_URL: (200, VMAP_OK)})
+        for bad in (2, -1, "0", True):
+            result = adcheck.run_ad_check([tag_event()], TAG_HASH, opener=opener, break_index=bad)
+            self.assertIsNotNone(result["error"])
+            self.assertEqual(result["breaks"], [])
+        self.assertEqual(opener.requested, [TAG_URL] * 4)
+
     def test_vmap_with_valid_chain_reports_breaks(self):
         opener = FakeOpener({
             TAG_URL: (200, VMAP_OK),
@@ -383,6 +405,44 @@ class RobustnessTest(unittest.TestCase):
 
     def test_display_url_survives_a_bad_port(self):
         self.assertEqual(adcheck.display_url("https://ads.example.test:99999999/a?t=1"), "unknown-url")
+
+
+class ReportTest(unittest.TestCase):
+    """The report groups breaks by VAST URL, fetches each URL once, and marks breaks that hit the fetch limit."""
+
+    def _vmap(self, urls):
+        breaks = "".join(
+            '<vmap:AdBreak timeOffset="00:00:10.000" breakType="linear" breakId="b%d">'
+            '<vmap:AdSource id="s%d" allowMultipleAds="false" followRedirects="true">'
+            '<vmap:AdTagURI templateType="vast3"><![CDATA[%s]]></vmap:AdTagURI></vmap:AdSource></vmap:AdBreak>'
+            % (i, i, url) for i, url in enumerate(urls)
+        )
+        return ('<?xml version="1.0"?><vmap:VMAP xmlns:vmap="http://www.iab.net/videosuite/vmap" version="1.0">'
+                + breaks + "</vmap:VMAP>").encode()
+
+    def test_same_vast_url_is_fetched_once_and_grouped(self):
+        same = "https://ads.example.test/vast/same?token=secret"
+        opener = FakeOpener({TAG_URL: (200, self._vmap([same, same, same])),
+                             "https://ads.example.test/vast/same?token=secret": (200, VAST_INLINE)})
+        result = adcheck.run_ad_check([tag_event()], TAG_HASH, opener=opener)
+        report = result["report"]
+        self.assertEqual(opener.requested.count("https://ads.example.test/vast/same?token=secret"), 1)
+        self.assertEqual(report["uniqueVastUrls"], 1)
+        self.assertEqual(report["positions"][0]["breaks"], 3)
+        self.assertEqual(report["positions"][0]["withAds"], 3)
+        self.assertEqual(report["verdict"], "ok")
+        self.assertNotIn("token=secret", str(result))
+
+    def test_breaks_past_the_fetch_limit_are_reported_not_checked(self):
+        urls = ["https://ads.example.test/vast/%d" % i for i in range(25)]
+        routes = {TAG_URL: (200, self._vmap(urls))}
+        for url in urls:
+            routes[url] = (200, VAST_INLINE)
+        result = adcheck.run_ad_check([tag_event()], TAG_HASH, opener=FakeOpener(routes))
+        report = result["report"]
+        self.assertEqual(report["breaksInVmap"], 25)
+        self.assertEqual(report["notChecked"], 25 - (adcheck.MAX_FETCHES - 1))
+        self.assertEqual(report["verdict"], "partial")
 
 
 if __name__ == "__main__":

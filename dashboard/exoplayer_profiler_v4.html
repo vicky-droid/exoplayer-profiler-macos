@@ -82,8 +82,7 @@ button.on{background:#2d333b;border-color:var(--accent);color:var(--accent)}
 #minimap{width:100%;display:block;cursor:grab}
 
 /* ── status ── */
-#status{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:0.7rem;color:var(--muted);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:7px 12px;font-variant-numeric:tabular-nums}
-#status .r{display:flex;gap:14px;flex-wrap:wrap}
+#status{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:0.7rem;color:var(--muted);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:7px 12px;font-variant-numeric:tabular-nums;position:sticky;bottom:8px;z-index:30;box-shadow:0 -6px 18px rgba(0,0,0,.35)}#status .r{display:flex;gap:14px;flex-wrap:wrap}
 #status .zoomBtns{display:flex;gap:5px}
 #status .zoomBtns button{padding:2px 9px;font-size:0.68rem;background:var(--panel2);border:1px solid var(--line2);border-radius:6px;cursor:pointer;color:var(--muted)}
 #status .zoomBtns button:hover{background:var(--line);color:var(--text)}
@@ -292,6 +291,21 @@ button.danger{color:#f08091}
 .kpi-pop-badge.good{background:rgba(63,185,80,.18);color:#7ee787;border:1px solid rgba(63,185,80,.3)}
 .kpi-pop-badge.acc{background:rgba(88,166,255,.18);color:#79c0ff;border:1px solid rgba(88,166,255,.3)}
 
+.kpi-pop-row{display:flex;gap:12px;align-items:baseline;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.05);font-size:.72rem;white-space:nowrap}
+.kpi-pop-row span{white-space:nowrap}
+.kpi-pop-subhead{font-size:.66rem;text-transform:uppercase;letter-spacing:.06em;color:#8b949e;margin:12px 0 4px}
+.kpi-pop-tag{padding:6px 0;border-bottom:1px solid rgba(255,255,255,.05)}
+.kpi-pop-tagline{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;font-size:.72rem}
+.kpi-pop-tagline .st{font-weight:700;text-transform:uppercase;letter-spacing:.04em;font-size:.62rem;color:#8b949e}
+.kpi-pop-tagurl{word-break:break-all;font-family:ui-monospace,monospace;font-size:.68rem}
+.kpi-pop-tagbtns{display:flex;gap:6px;margin:4px 0}
+.kpi-pop-tag .adcheck{padding:4px 0}
+.kpi-pop-tag .adcheck table{display:block;overflow-x:auto}
+.kpi-pop-tag .adcheck{max-height:320px;overflow:auto}
+.kpi-pop-adrow{padding:4px 0 4px 10px;border-left:2px solid rgba(255,255,255,.08);margin:4px 0}
+.kpi-pop-row .st{min-width:60px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;font-size:.62rem}
+.kpi-pop-row.played .st{color:#6cdda7}
+.kpi-pop-row.skipped .st,.kpi-pop-row.afc .st{color:#e76624}
 .kpi-pop-body{
   padding:12px 16px;overflow-y:auto;display:flex;flex-direction:column;gap:12px;max-height:380px;
 }
@@ -583,7 +597,9 @@ tr:hover td{background:#1a1d24}
   <div id="status">
     <div id="statLeft">hover timeline — click for details</div>
     <div class="zoomBtns">
-      <button id="btnZoomIn" title="zoom in (pinch / wheel up)">🔍 +</button>
+      <button id="btnAdPrev" title="previous ad event ( [ )">◀ prev ad</button>
+      <button id="btnAdNext" title="next ad event ( ] )">next ad ▶</button>
+      <button id="btnZoomIn" title="zoom in (Ctrl/⌘ + wheel up, or pinch)">🔍 +</button>
       <button id="btnZoomOut" title="zoom out">🔍 −</button>
       <button id="btnReset" title="reset view (0 / dbl-click)">⟲ Reset</button>
     </div>
@@ -1343,6 +1359,107 @@ document.addEventListener('click',e=>{
   fetchTrackInfo(Number(b.dataset.probeTt),b.dataset.probeKey,b.dataset.probeChunk);
 });
 
+/* Ads popover: one row per ad break and one per AFC skip, in time order. Built only from profiler events.
+   "played" means an ad_start was seen; the SDK sends no ad_end, so completion is never claimed. */
+function renderAdsPopover(){
+  const t0=S.events[0]?.rel||0;
+  const evs=S.events.filter(e=>['ad_break_start','ad_break_end','ad_start','ad_skipped_afc_policy'].includes(e.event));
+  const starts=S.events.filter(e=>e.event==='ad_start');
+  const stalls=S.stalls||[];
+  const breaks=[];
+  let open=null,skipNo=0;
+  for(const e of evs){
+    const d=e.details||{};
+    if(e.event==='ad_break_start'){
+      open={kind:'break',t:e.rel,pos:d.contentTimePosition||'',totalAds:d.totalAds,planned:d.durationMs,ads:0,ended:false};
+      breaks.push(open);
+    }else if(e.event==='ad_start'){
+      if(open&&!open.ended)open.ads++;
+      else{open={kind:'break',t:e.rel,pos:'',totalAds:null,planned:null,ads:1,ended:false,implicit:true};breaks.push(open)}
+    }else if(e.event==='ad_break_end'){
+      if(open&&!open.ended)open.ended=true;
+    }else if(e.event==='ad_skipped_afc_policy'){
+      skipNo++;
+      const prev=[...starts].reverse().find(x=>x.rel<=e.rel);
+      const near=stalls.some(st=>(st.start<=e.rel+10000)&&(st.end>=e.rel-10000));
+      breaks.push({kind:'afc',t:e.rel,n:skipNo,sinceAd:prev?e.rel-prev.rel:null,stall:near});
+    }
+  }
+  const adBreaks=breaks.filter(b=>b.kind==='break');
+  const afc=breaks.length-adBreaks.length;
+  const tags=adTagRequests();
+  if(!adBreaks.length&&!afc&&!tags.length)return '';
+  const posName={PREROLL:'pre-roll',PRE:'pre-roll',MIDROLL:'mid-roll',MID:'mid-roll',POSTROLL:'post-roll',POST:'post-roll'};
+  const cell=(t)=>`<span>${esc(t)}</span>`;
+  const rows=breaks.map(b=>{
+    const at=fmtDur(b.t-t0);
+    if(b.kind==='afc'){
+      const since=b.sinceAd==null?'no ad played before it':`${fmtDur(b.sinceAd)} after the last played ad`;
+      const stall=b.stall?'stall within 10 s':'no stall within 10 s';
+      return `<div class="kpi-pop-row afc"><span class="st">skipped</span>${cell(at)}${cell('AFC skip #'+b.n)}${cell(since)}${cell(stall)}</div>`;
+    }
+    const name=posName[b.pos]||(b.implicit?'ads without a break start':'break');
+    const planned=b.planned?fmtDur(b.planned):'—';
+    const played=b.ads>0;
+    const status=played?'played':'skipped';
+    const ads=played?`${b.ads}${b.totalAds!=null?' of '+b.totalAds:''} ad${b.ads===1?'':'s'} started`:'no ad started';
+    const end=b.implicit?'':(b.ended?'· break ended':'· no break end event');
+    return `<div class="kpi-pop-row ${status}"><span class="st">${status}</span>${cell(at)}${cell(name)}${cell(ads)}${cell('planned '+planned)}${cell(end)}</div>`;
+  }).join('');
+  const tagHtml=tags.map(adTagRowHtml).join('');
+  return `
+    <div class="kpi-pop-head">
+      <div class="kpi-pop-title">Ad breaks</div>
+      <span style="font-size:0.65rem;color:#8b949e">${adBreaks.length} break${adBreaks.length===1?'':'s'} · ${afc} AFC skip${afc===1?'':'s'}</span>
+    </div>
+    <div class="kpi-pop-body">${rows}
+      <div style="font-size:0.66rem;color:#8b949e;margin-top:8px">"played" means an ad started. The SDK sends no ad end, so completion is not known. An AFC skip has no reason in the SDK event: the context shown is what the profiler measured around it.</div>
+      ${tags.length?`<div class="kpi-pop-subhead">Ad tag requests</div>${tagHtml}`:''}
+    </div>`;
+}
+/* One entry per distinct ad tag request in the session (TagRequested carries uriHash and the redacted URL). */
+function adTagRequests(){
+  const seen=new Map();
+  for(const e of S.events){
+    if(e.event!=='TagRequested'||String(e.cat||e.category||'').toUpperCase()!=='ADS')continue;
+    const d=e.details||{};
+    if(typeof d.uriHash!=='string'||!d.uriHash)continue;
+    if(seen.has(d.uriHash)){seen.get(d.uriHash).count++;continue;}
+    seen.set(d.uriHash,{hash:d.uriHash,rel:e.rel,kind:d.kind||'',url:d.uriRedacted||'',count:1});
+  }
+  return [...seen.values()];
+}
+const TAG_KIND_LABEL={vast_or_vmap:'VAST or VMAP',dai_ssai:'DAI / SSAI',unknown:'unknown type'};
+function adTagRowHtml(t){
+  const t0=S.events[0]?.rel||0;
+  const res=S.adCheck&&S.adCheck[t.hash];
+  const kind=TAG_KIND_LABEL[t.kind]||t.kind||'ad tag';
+  const count=t.count>1?` · requested ${t.count}×`:'';
+  return `<div class="kpi-pop-tag">
+    <div class="kpi-pop-tagline"><span class="st">${esc(kind)}</span><span>${esc(fmtDur(t.rel-t0))}</span><span class="kpi-pop-tagurl">${esc(t.url||'(URL not captured)')}${esc(count)}</span></div>
+    <div class="kpi-pop-tagbtns">
+      <button type="button" class="ad-check-btn" data-hash="${esc(t.hash)}" data-mode="vmap" title="Reads the VMAP only. Does not request any VAST or ad server.">check VMAP</button>
+      <button type="button" class="ad-check-btn ad-check-vast" data-hash="${esc(t.hash)}" data-mode="vast" title="Also requests each VAST from the ad server. This can register an ad request on the server side.">⚠ follow VAST</button>
+    </div>
+    ${res?adCheckHtml(res):''}
+    ${res&&res.status==='ok'&&res.body&&res.body.kind==='vmap'&&!res.body.breakIndex&&(res.body.breaks||[]).length?adListHtml(t.hash,res.body.breaks):''}
+  </div>`;
+}
+/* One row per ad break in the VMAP: where it plays, its VAST, and its own fetch button (one request per ad). */
+function adListHtml(hash,breaks){
+  const rows=breaks.map((b,i)=>{
+    const where=[b.timeOffset,b.breakType].filter(Boolean).join(' · ')||'—';
+    const target=b.vastUrl?esc(b.vastUrl):(b.inline?'inline ad (in the VMAP)':'no VAST tag');
+    const fetchBtn=b.vastUrl?`<button type="button" class="ad-check-btn ad-check-vast ad-fetch-btn" data-hash="${esc(hash)}" data-index="${i}" title="Requests only this ad's VAST. This can reach the ad server.">⚠ fetch VAST</button>`:'';
+    const res=S.adCheck&&S.adCheck[hash+'#'+i];
+    return `<div class="kpi-pop-adrow">
+      <div class="kpi-pop-tagline"><span class="st">ad ${i+1}</span><span>${esc(where)}</span><span class="kpi-pop-tagurl">${target}</span></div>
+      <div class="kpi-pop-tagbtns">${fetchBtn}</div>
+      ${res?adCheckHtml(res):''}
+    </div>`;
+  }).join('');
+  return `<div class="kpi-pop-subhead">Ads in this VMAP (${breaks.length})</div>${rows}`;
+}
 function renderTracksPopover(){
   const avail=S.availableTracks||{1:[],2:[],3:[],4:[]};
   const hasAvail=S.hasAvailableTracks;
@@ -1624,11 +1741,11 @@ const AD_PRE_COLOR='#00a888',AD_MID_COLOR='#7fd6c4',AD_START_COLOR='#00a888',AD_
 function adBreakPosition(op){
   if(!op||op.operation!=='ad_break')return null;
   const p=String((op.details&&op.details.contentTimePosition)||'').toUpperCase();
-  return p==='PREROLL'?'PRE':p==='MIDROLL'?'MID':null;
+  return p==='PREROLL'?'PRE':p==='MIDROLL'?'MID':p==='POSTROLL'?'POST':null;
 }
 function adBreakColor(op){
   const p=adBreakPosition(op);
-  return p==='PRE'?AD_PRE_COLOR:p==='MID'?AD_MID_COLOR:null;
+  return p==='PRE'?AD_PRE_COLOR:(p==='MID'||p==='POST')?AD_MID_COLOR:null;
 }
 function adBreakLabel(op){
   const p=adBreakPosition(op);
@@ -4081,7 +4198,7 @@ function renderHeader(){
     return m?`${esc(m[1])}<span class="unit">${esc(m[2])}</span>`:esc(text);
   };
   kpisEl.innerHTML=S.kpis.map((k,i)=>{
-    const hasPop = (k.type === 'errors' || k.type === 'quality' || k.type === 'vst');
+    const hasPop = (k.type === 'errors' || k.type === 'quality' || k.type === 'vst' || k.type === 'ads');
     const hint = hasPop ? `<span class="pop-hint">details ▾</span>` : '';
     return `<div class="kpi ${k.cls||''}${hasPop ? ' has-pop' : ''}" data-kpi-type="${esc(k.type||'')}" data-kpi-idx="${i}">
       <div class="v" data-full="${esc([k.v,k.s].filter(Boolean).join(' · '))}">${renderKpiValue(k.v)}</div>
@@ -4107,6 +4224,7 @@ function renderHeader(){
         else if(type === 'quality') html = renderQualityPopover();
         else if(type === 'tracks') html = renderTracksPopover();
         else if(type === 'vst') html = renderVstPopover();
+        else if(type === 'ads') html = renderAdsPopover();
         if(html){
           activePopType = type;
           showKpiPop(kpiEl, html);
@@ -4128,6 +4246,7 @@ function renderHeader(){
           else if(type === 'quality') html = renderQualityPopover();
           else if(type === 'tracks') html = renderTracksPopover();
           else if(type === 'vst') html = renderVstPopover();
+          else if(type === 'ads') html = renderAdsPopover();
           if(html){
             activePopType = type;
             popPinned = true;
@@ -4713,6 +4832,12 @@ function renderVstPopover(){
 
 function attachPopHandlers(type){
   if(!kpiPopEl) return;
+  kpiPopEl.querySelectorAll('.ad-check-btn:not(.ad-fetch-btn)').forEach(btn=>{
+    btn.onclick=ev=>{ev.stopPropagation();popPinned=true;runAdCheck(btn.dataset.hash,btn.dataset.mode==='vast');};
+  });
+  kpiPopEl.querySelectorAll('.ad-fetch-btn').forEach(btn=>{
+    btn.onclick=ev=>{ev.stopPropagation();popPinned=true;runAdFetch(btn.dataset.hash,+btn.dataset.index);};
+  });
   const btnAll = $('btnPopViewAllErrors');
   if(btnAll){
     btnAll.onclick = () => {
@@ -5055,6 +5180,22 @@ function humanDetail(d,evtName){
   }
   return o;
 }
+/* One plain-language line for an ad event, shown above its raw fields. Empty for other events. */
+function adEventSummary(e,baseT){
+  const d=e.details||{};
+  const at=fmtDur(e.rel-baseT);
+  const pos={PRE:'pre-roll',PREROLL:'pre-roll',MID:'mid-roll',MIDROLL:'mid-roll',POST:'post-roll',POSTROLL:'post-roll'}[String(d.contentTimePosition||'').toUpperCase()]||'ad';
+  if(e.event==='ad_break_start'){
+    const n=d.totalAds!=null?d.totalAds:'?';
+    return `${pos[0].toUpperCase()+pos.slice(1)} break starts at ${at}: ${n} ad${n===1?'':'s'}${d.durationMs?`, planned ${fmtDur(d.durationMs)}`:''}.`;
+  }
+  if(e.event==='ad_start'){
+    return `Ad ${d.sequence!=null?d.sequence:''} starts at ${at}${d.durationMs?` (${fmtDur(d.durationMs)})`:''}${d.isSkippable?', skippable':''}.`.replace('Ad  ','Ad ');
+  }
+  if(e.event==='ad_break_end')return `Ad break ends at ${at}.`;
+  if(e.event==='ad_skipped_afc_policy')return `Ad break skipped at ${at} by ad frequency control (AFC). No ad start was recorded for it. The SDK sends no reason.`;
+  return '';
+}
 function updateDrawer(){
   const sel=S.sel;
   if(!sel){drawer.classList.remove('open');return}
@@ -5064,7 +5205,8 @@ function updateDrawer(){
     const e=S.events[sel.idx];
     drawerTitle.textContent=e.event||'Event';
     const d=e.details||{};
-    let html=`<div class="dw"><h4>event</h4>${drawerRows([['category',e.cat.toUpperCase()],['event',e.event],['time',fmtDur(e.rel-baseT)],['thread',e.thread||'main'],['duration',e.duration?fmtDur(e.duration):'—']])}`;
+    const adLine=adEventSummary(e,baseT);
+    let html=`<div class="dw">${adLine?`<div class="note ${e.event==='ad_skipped_afc_policy'?'warn':'good'}" style="margin-bottom:8px">${esc(adLine)}</div>`:''}<h4>event</h4>${drawerRows([['category',e.cat.toUpperCase()],['event',e.event],['time',fmtDur(e.rel-baseT)],['thread',e.thread||'main'],['duration',e.duration?fmtDur(e.duration):'—']])}<button type="button" class="ql-btn-jump" style="margin:8px 0" onclick="zoomToEvent(${sel.idx})">Zoom to ±2.5 s ➔</button>`;
     const pairedOp = (S.operations || []).find(o => (o.startIdx === sel.idx || o.endIdx === sel.idx));
     if (pairedOp) {
       const isStart = pairedOp.startIdx === sel.idx;
@@ -5387,6 +5529,34 @@ function zoomAt(factor,cx){
   const t=S.view.v0+r*ratio;
   setView(t-nr*ratio,t+nr*(1-ratio));
 }
+/* Ad events a user jumps between with the ad buttons or [ and ]. */
+const AD_JUMP_EVENTS=['ad_break_start','ad_start','ad_skipped_afc_policy'];
+/* Zoom so the event sits in the middle of a window of ±half ms, and select it. */
+function zoomToEvent(idx,half){
+  const e=S.events[idx];if(!e)return;
+  const h=half||2500;
+  setView(e.rel-h,e.rel+h);
+  select({type:'event',idx});
+}
+/* dir>0 = next ad event after the view centre, dir<0 = previous. */
+function jumpAd(dir){
+  const list=S.events.filter(e=>AD_JUMP_EVENTS.includes(e.event));
+  if(!list.length){flashStatus('No ad events in this session');return}
+  const c=(S.view.v0+S.view.v1)/2;
+  let target=null;
+  if(dir>0)target=list.find(e=>e.rel>c+200)||null;
+  else for(let i=list.length-1;i>=0;i--){if(list[i].rel<c-200){target=list[i];break}}
+  if(!target){flashStatus(dir>0?'No later ad event':'No earlier ad event');return}
+  zoomToEvent(target.idx,2500);
+}
+/* Shows a short message in the status line, then restores the normal text. */
+function flashStatus(msg){
+  const el=$('statLeft');if(!el)return;
+  if(S._flashBase==null)S._flashBase=el.textContent;
+  el.textContent=msg;
+  clearTimeout(S._flashT);
+  S._flashT=setTimeout(()=>{el.textContent=S._flashBase;S._flashBase=null},2600);
+}
 function startReplay(){
   if(S.playing){stopReplay();return}
   S.playing=true;$('btnReplay').textContent='⏸ Stop';$('btnReplay').classList.add('on');
@@ -5463,7 +5633,7 @@ function renderTable(){
     }).filter(Boolean).join(' · ');
     /* ad tag rows get a "check ad" button; the result is a row under it (plan 16, T5) */
     const hash=(String(e.cat||e.category||'').toUpperCase()==='ADS'&&e.event==='TagRequested'&&typeof d.uriHash==='string'&&d.uriHash)?d.uriHash:null;
-    const btn=hash?` <button type="button" class="ad-check-btn" data-hash="${esc(hash)}" style="font-size:.72rem;margin-left:6px">check ad</button>`:'';
+    const btn=hash?` <button type="button" class="ad-check-btn" data-hash="${esc(hash)}" data-mode="vmap" title="Reads the VMAP only. Does not request any VAST or ad server." style="font-size:.72rem;margin-left:6px">check VMAP</button> <button type="button" class="ad-check-btn ad-check-vast" data-hash="${esc(hash)}" data-mode="vast" title="Also requests each VAST from the ad server. This can register an ad request on the server side." style="font-size:.72rem;margin-left:4px">⚠ follow VAST</button>`:'';
     const mainRow=`<tr data-i="${e.idx}"><td class="time">${e.rel.toFixed(0)}</td><td class="cat td-cat-${CAT_ORDER.indexOf(e.cat)}">${e.cat.toUpperCase()}</td><td class="evt">${esc(e.event)}</td><td>${e.thread||'main'}</td><td class="det">${esc(det)}${btn}</td></tr>`;
     const res=hash&&S.adCheck&&S.adCheck[hash];
     return mainRow+(res?`<tr class="adcheck-row"><td colspan="5">${adCheckHtml(res)}</td></tr>`:'');
@@ -5473,7 +5643,7 @@ function renderTable(){
   });
   tableEl.querySelectorAll('.ad-check-btn').forEach(btn=>{
     /* stop here so the row's own click (which jumps the timeline) does not fire */
-    btn.onclick=ev=>{ev.stopPropagation();runAdCheck(btn.dataset.hash);};
+    btn.onclick=ev=>{ev.stopPropagation();runAdCheck(btn.dataset.hash,btn.dataset.mode==='vast');};
   });
   tableEl.querySelectorAll('tr[data-i]').forEach(tr=>{
     tr.onclick=()=>{
@@ -5491,7 +5661,8 @@ function adCheckHtml(res){
   if(res.status==='loading')return '<span class="adcheck-msg" role="status" aria-busy="true">Checking ad tag…</span>';
   if(res.status==='error')return '<span class="res-bad" role="status">'+esc(res.msg)+'</span>';
   const r=res.body||{};
-  const head='<div class="adcheck-head"><b>'+esc(r.kind==='vast'?'VAST tag':'VMAP')+'</b> · '+esc(r.tag||'')+(r.tagStatus!=null?' · HTTP '+esc(r.tagStatus):'')+'</div>';
+  const label=r.breakIndex!=null?'Ad '+(r.breakIndex+1)+' · VAST':(r.kind==='vast'?'VAST tag':'VMAP');
+  const head='<div class="adcheck-head"><b>'+esc(label)+'</b> · '+esc(r.tag||'')+(r.tagStatus!=null?' · HTTP '+esc(r.tagStatus):'')+'</div>';
   const rep=r.report;
   if(!rep){
     /* a plain VAST tag, or a tag that failed before any break was read */
@@ -5504,9 +5675,11 @@ function adCheckHtml(res){
 /* Verdict banner: a text badge first, so the meaning never depends on colour alone. */
 function adCheckStatusHtml(r,rep){
   const v=rep.verdict;
-  const label={ok:'OK',partial:'PARTIAL',failed:'FAILED'}[v]||'UNKNOWN';
+  const label={ok:'OK',partial:'PARTIAL',failed:'FAILED',vmap:'VMAP ONLY'}[v]||'UNKNOWN';
   let text;
-  if(v==='ok'){
+  if(v==='vmap'){
+    text='Read the VMAP: '+rep.breaksRead+' of '+rep.breaksInVmap+' ads. No VAST was requested, so ad servers were not contacted. Use "fetch VAST" on one ad, or "follow VAST" for all of them.';
+  }else if(v==='ok'){
     text='All '+rep.breaksRead+' breaks checked. '+rep.withAds+' have ads.';
   }else if(v==='partial'){
     text='Checked '+rep.checked+' of '+rep.breaksInVmap+' ad breaks. '+rep.notChecked+' were not checked because the check stops after '+rep.maxFetches+' requests, so they are unknown, not broken. '+rep.errors+' had errors.';
@@ -5518,7 +5691,7 @@ function adCheckStatusHtml(r,rep){
 }
 function adCheckCountsHtml(rep){
   const chips=[
-    rep.breaksInVmap+' in VMAP',
+    rep.breaksInVmap+' ads in VMAP',
     rep.breaksRead+' read',
     rep.withAds+' with ads',
     rep.notChecked+' not checked',
@@ -5542,7 +5715,7 @@ function adCheckGroupsHtml(rep){
     const res=adCheckPositionResult(p);
     const cell=v=>v==null?'—':esc(v);
     const detail=(p.chains||[]).map((chain,k)=>
-      '<div class="adcheck-step">break '+(k+1)+' · '+esc(p.tags[k]||'')+'</div>'+adCheckChainHtml(chain)
+      '<div class="adcheck-step">ad '+(k+1)+' · '+esc(p.tags[k]||'')+'</div>'+adCheckChainHtml(chain)
     ).join('');
     return '<tr>'
       +'<td>'+esc(p.position)+(p.breakType?' <span class="res-muted">'+esc(p.breakType)+'</span>':'')+'</td>'
@@ -5556,7 +5729,7 @@ function adCheckGroupsHtml(rep){
       +'</tr>'
       +'<tr><td colspan="8"><details><summary>Breaks and chain (position '+esc(p.position)+')</summary>'+detail+'</details></td></tr>';
   }).join('');
-  return '<table><thead><tr><th>VMAP position</th><th>Breaks</th><th>With ads</th><th>Not checked</th><th>Errors</th><th>Ads</th><th>Media</th><th>Result</th></tr></thead><tbody>'+rows+'</tbody></table>';
+  return '<table><thead><tr><th>VMAP position</th><th>Ads</th><th>With ads</th><th>Not checked</th><th>Errors</th><th>Ads</th><th>Media</th><th>Result</th></tr></thead><tbody>'+rows+'</tbody></table>';
 }
 /* One line per chain step. Shows host and path only; tracking URLs are never fetched or shown. */
 function adCheckChainHtml(chain){
@@ -5571,24 +5744,37 @@ function adCheckChainHtml(chain){
   }
   return out.join('')||'<div class="adcheck-step">no steps</div>';
 }
-async function runAdCheck(hash){
+/* Re-draws the events table and, when the Ads card popover is open, the popover, so the check result appears in the card. */
+function refreshCheckViews(){
+  renderTable();
+  if(activePopType==='ads'&&kpiPopEl&&kpiPopEl.style.display==='flex'){
+    kpiPopEl.innerHTML=renderAdsPopover();
+    attachPopHandlers('ads');
+  }
+}
+/* Posts one ad check. key is where the result is kept: the tag hash, or hash#index for one ad. */
+async function postAdCheck(key,payload){
   S.adCheck=S.adCheck||{};
   const sid=probeSessionId();
-  if(!sid){S.adCheck[hash]={status:'error',msg:'Session id unknown. Open this session from the bridge dashboard.'};return renderTable();}
-  if(S.adCheck[hash]&&S.adCheck[hash].status==='loading')return;
-  S.adCheck[hash]={status:'loading'};
-  renderTable();
+  if(!sid){S.adCheck[key]={status:'error',msg:'Session id unknown. Open this session from the bridge dashboard.'};return refreshCheckViews();}
+  if(S.adCheck[key]&&S.adCheck[key].status==='loading')return;
+  S.adCheck[key]={status:'loading'};
+  refreshCheckViews();
   try{
-    const resp=await fetch('/api/ad-check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:sid,uriHash:hash})});
+    const resp=await fetch('/api/ad-check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:sid,...payload})});
     const body=await resp.json().catch(()=>null);
     if(!body)throw new Error('Needs the live bridge. Open this dashboard from the bridge (port 9091).');
     if(body.status!=='ok')throw new Error(body.message||('HTTP '+resp.status));
-    S.adCheck[hash]={status:'ok',body};
+    S.adCheck[key]={status:'ok',body};
   }catch(err){
-    S.adCheck[hash]={status:'error',msg:String(err&&err.message||err)};
+    S.adCheck[key]={status:'error',msg:String(err&&err.message||err)};
   }
-  renderTable();
+  refreshCheckViews();
 }
+/* VMAP check (no VAST) or, with followVast, every ad's VAST. */
+function runAdCheck(hash,followVast){return postAdCheck(hash,{uriHash:hash,followVast:!!followVast});}
+/* One ad: only that ad's VAST is requested. */
+function runAdFetch(hash,index){return postAdCheck(hash+'#'+index,{uriHash:hash,breakIndex:index});}
 let currentCsvContent = '';
 function exportCsv(){
   if(!S.events || !S.events.length){
@@ -5700,7 +5886,12 @@ stackEl.addEventListener('mouseleave',()=>{S.hoverT=null;S.hoverEvt=null;S.hover
 stackEl.addEventListener('mousedown',e=>{if(e.button!==0)return;dragging=true;lastX=e.clientX;e.preventDefault();hideTip()});
 window.addEventListener('mouseup',()=>{if(dragging){dragging=false;S.hoverT=null;redraw()}});
 stackEl.addEventListener('dblclick',()=>setView(0,tlHomeEnd(S.events,S.fullRange)));
+/* Plain wheel scrolls the page. Ctrl/⌘ + wheel (also trackpad pinch) zooms. */
 stackEl.addEventListener('wheel',e=>{
+  if(!(e.ctrlKey||e.metaKey)){
+    if(!S.wheelHintShown){S.wheelHintShown=true;flashStatus('Hold Ctrl / ⌘ and scroll to zoom')}
+    return;
+  }
   e.preventDefault();
   const r=e.target.getBoundingClientRect();
   const cx=e.clientX-r.left;
@@ -5750,7 +5941,11 @@ document.addEventListener('keydown',e=>{
   else if(e.key==='+'||e.key==='=')zoomAt(0.8,allCanvasW()/2);
   else if(e.key==='-')zoomAt(1.25,allCanvasW()/2);
   else if(e.key==='0')setView(0,tlHomeEnd(S.events,S.fullRange));
+  else if(e.key===']')jumpAd(1);
+  else if(e.key==='[')jumpAd(-1);
 });
+$('btnAdNext').onclick=()=>jumpAd(1);
+$('btnAdPrev').onclick=()=>jumpAd(-1);
 
 $('btnReset').onclick=()=>{stopReplay();setView(0,tlHomeEnd(S.events,S.fullRange));select(null)};
 $('btnZoomIn').onclick=()=>zoomAt(0.6,allCanvasW()/2);

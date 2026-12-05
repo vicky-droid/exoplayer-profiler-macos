@@ -522,11 +522,46 @@ def find_session_events(bridge, session_id):
     if live is not None:
         return [normalise_event(e) for e in live.events], bool(live.redacted), True
     path = os.path.join(UPLOAD_DIR, _safe_session_filename(session_id))
-    if os.path.exists(path):
+    if not os.path.exists(path):
+        path = _find_upload_by_session_id(session_id)
+    if path and os.path.exists(path):
         with open(path, "r") as f:
-            normalised = normalise_session(json.load(f))
-        return normalised["events"], bool(normalised.get("redacted")), True
+            raw_doc = json.load(f)
+        normalised = normalise_session(raw_doc)
+        redacted = bool(normalised.get("redacted"))
+        header = raw_doc.get("session") if isinstance(raw_doc, dict) else None
+        if isinstance(header, dict) and "redacted" not in header:
+            # Older live saves have no flag. Raw URIs in the events are the evidence that the session is raw.
+            redacted = not any(
+                isinstance(e, dict) and isinstance(e.get("details"), dict) and e["details"].get("uriRaw")
+                for e in (raw_doc.get("events") or [])
+            )
+        return normalised["events"], redacted, True
     return [], True, False
+
+
+def _find_upload_by_session_id(session_id):
+    """Saved live sessions are named by file name, not by session id. Fall back to the session id
+    stored inside each top-level JSON upload. Returns the path, or None."""
+    if not isinstance(session_id, str) or not session_id:
+        return None
+    try:
+        names = os.listdir(UPLOAD_DIR)
+    except OSError:
+        return None
+    for name in sorted(names):
+        if not name.endswith(".json"):
+            continue
+        path = os.path.join(UPLOAD_DIR, name)
+        try:
+            with open(path, "r") as f:
+                doc = json.load(f)
+        except (OSError, ValueError):
+            continue
+        session = doc.get("session") if isinstance(doc, dict) else None
+        if isinstance(session, dict) and session.get("id") == session_id:
+            return path
+    return None
 
 
 def _flag(params, name):
@@ -838,9 +873,17 @@ class UploadHandler(BaseHTTPRequestHandler):
         if not found:
             self._send_json({"status": "error", "message": "Session not found"}, status=404)
             return
+        break_index = body.get("breakIndex")
+        if break_index is not None and (not isinstance(break_index, int) or isinstance(break_index, bool)):
+            self._send_json({"status": "error", "message": "Invalid request: breakIndex must be a whole number."}, status=400)
+            return
         try:
             result = adcheck.run_ad_check(
                 events, body.get("uriHash"), redacted=redacted, opener=adcheck.build_opener(),
+                # VMAP only unless the caller asks for the VAST step explicitly (followVast: true).
+                follow_vast=body.get("followVast") is True,
+                # One ad's VAST (breakIndex) is fetched only when asked for that ad.
+                break_index=break_index,
             )
         except ffprobe.ProbeError as e:
             self._send_json({"status": "error", "message": str(e)}, status=400)
@@ -1199,6 +1242,10 @@ class ExoBridge:
                     real_session_id = d["sessionId"]
                 break
 
+        # The live stream does not send a redaction flag. Raw URIs are written only when raw capture is on,
+        # so their presence is the evidence of a raw session. Without that evidence the session stays redacted.
+        raw_seen = any(isinstance(ev.get("details"), dict) and "uriRaw" in ev["details"] for ev in session_events)
+
         session_doc = {
             "schemaVersion": 3,
             "session": {
@@ -1209,6 +1256,7 @@ class ExoBridge:
                 "durationMs": duration_ms,
                 "eventCount": len(session_events),
                 "operationCount": len(operations),
+                "redacted": not raw_seen,
                 "saveReason": reason
             },
             "events": session_events,

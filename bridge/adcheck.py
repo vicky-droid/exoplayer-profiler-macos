@@ -118,8 +118,9 @@ def parse_vmap(data):
     root = _parse_xml(data)
     if _local(root.tag) != "VMAP":
         raise ValueError("The document is not a VMAP.")
+    all_breaks = _children(root, "AdBreak")
     breaks = []
-    for ad_break in _children(root, "AdBreak")[:MAX_AD_BREAKS]:
+    for ad_break in all_breaks[:MAX_AD_BREAKS]:
         tag_url = None
         inline = False
         for source in _children(ad_break, "AdSource"):
@@ -134,7 +135,7 @@ def parse_vmap(data):
             "inline": inline,
             "hasTag": bool(tag_url),
         })
-    return {"breaks": breaks, "breakCount": len(breaks)}
+    return {"breaks": breaks, "breakCount": len(breaks), "breaksInVmap": len(all_breaks)}
 
 
 def parse_vast(data):
@@ -178,11 +179,18 @@ def _fetch(url, opener):
     return status, body
 
 
-def _step(url, status, error=None, info=None):
+def _step(url, status, error=None, info=None, limit=False):
     step = {"url": display_url(url), "status": status, "error": error, "parsed": False}
     if info:
+        info = dict(info)
+        # The wrapper's next URL can carry tokens in its query, so only scheme, host and path are returned.
+        if info.get("nextUrl"):
+            info["nextUrl"] = display_url(info["nextUrl"])
         step.update(info)
         step["parsed"] = True
+    if limit:
+        # A stable flag, so the report never has to match the error text.
+        step["limit"] = True
     return step
 
 
@@ -202,7 +210,7 @@ def _follow_vast(url, opener, budget, first=None):
             first = None
         else:
             if budget["fetches"] >= MAX_FETCHES:
-                chain.append(_step(current, None, error="Fetch limit reached."))
+                chain.append(_step(current, None, error="Fetch limit reached.", limit=True))
                 break
             budget["fetches"] += 1
             try:
@@ -230,8 +238,12 @@ def _follow_vast(url, opener, budget, first=None):
     return chain
 
 
-def run_ad_check(session_events, uri_hash, *, redacted=False, opener=None):
-    """Check one ad tag from the session: VMAP (or a plain VAST tag), then each break's VAST chain."""
+def run_ad_check(session_events, uri_hash, *, redacted=False, opener=None, follow_vast=True, break_index=None):
+    """Check one ad tag from the session: VMAP (or a plain VAST tag), then each break's VAST chain.
+
+    follow_vast=False reads the VMAP only. VAST URLs are not requested, because requesting a VAST can
+    reach the ad server (an ad decision or a counted request), so that step must be asked for separately.
+    break_index=N follows the VAST of the single ad break N (0-based, in VMAP order) and nothing else."""
     tag_url = select_tag(session_events, uri_hash, redacted=redacted)
     opener = opener or build_opener()
     budget = {"fetches": 0}
@@ -257,20 +269,104 @@ def run_ad_check(session_events, uri_hash, *, redacted=False, opener=None):
                 "breaks": [{"timeOffset": None, "breakType": None, "inline": False, "chain": chain}],
                 "summary": _summary([chain])}
 
+    if break_index is not None:
+        if (not isinstance(break_index, int) or isinstance(break_index, bool)
+                or not 0 <= break_index < len(vmap["breaks"])):
+            return {"tag": display_url(tag_url), "tagStatus": status, "kind": "vmap", "breaks": [],
+                    "breakIndex": break_index, "error": "No ad break with that number in this VMAP."}
+        follow_vast = True  # asking for one ad's VAST is itself the explicit request
+        items = [vmap["breaks"][break_index]]
+    else:
+        items = vmap["breaks"]
+
     breaks = []
-    for item in vmap["breaks"]:
-        if item["vastUrl"]:
-            chain = _follow_vast(item["vastUrl"], opener, budget)
+    chains = {}  # raw VAST URL -> chain. Each URL is fetched once, however many breaks use it.
+    positions = {}  # VMAP time position -> the breaks at that position
+    for item in items:
+        raw = item["vastUrl"]
+        if raw:
+            if raw not in chains:
+                chains[raw] = (_follow_vast(raw, opener, budget) if follow_vast
+                               else [{"url": display_url(raw), "status": None, "error": None, "parsed": False, "notFetched": True}])
+            chain = chains[raw]
         elif item["inline"]:
             chain = [{"url": None, "status": None, "error": None, "inline": True, "parsed": False}]
         else:
             chain = [{"url": None, "status": None, "error": "No VAST tag in this break.", "parsed": False}]
         # The VAST URL can carry tokens in its query, so only scheme, host and path are returned.
-        shown = display_url(item["vastUrl"]) if item["vastUrl"] else None
+        shown = display_url(raw) if raw else None
         breaks.append({**item, "vastUrl": shown, "chain": chain})
+        key = item["timeOffset"] or "-"
+        pos = positions.setdefault(key, {"position": key, "breakType": item["breakType"], "chains": [], "tags": []})
+        pos["chains"].append(chain)
+        pos["tags"].append(shown or ("inline" if item["inline"] else "no tag"))
+    summary = _summary([b["chain"] for b in breaks])
+    if break_index is not None:
+        return {"tag": display_url(tag_url), "tagStatus": status, "error": None, "kind": "vmap",
+                "breakIndex": break_index, "breaks": breaks, "summary": summary}
+    report = _report(vmap, breaks, list(positions.values()), len(chains), budget, summary)
+    if not follow_vast:
+        report["vmapOnly"] = True
+        report["verdict"] = "vmap"
     return {"tag": display_url(tag_url), "tagStatus": status, "error": None, "kind": "vmap",
             "breakCount": vmap["breakCount"], "breaks": breaks,
-            "summary": _summary([b["chain"] for b in breaks])}
+            "summary": summary,
+            "report": report}
+
+
+def _position_rows(positions):
+    """One row per VMAP time position: how many breaks it has and what became of them."""
+    rows = []
+    for p in positions:
+        last = [c[-1] if c else {} for c in p["chains"]]
+        rows.append({
+            "position": p["position"],
+            "breakType": p["breakType"],
+            "breaks": len(p["chains"]),
+            "withAds": sum(1 for l in last if l.get("parsed") and not l.get("error") and l.get("ads", 0) > 0),
+            "notChecked": sum(1 for l in last if l.get("limit") or l.get("notFetched")),
+            "errors": sum(1 for l in last if l.get("url") and l.get("error") and not l.get("limit")),
+            "inline": sum(1 for l in last if l.get("inline")),
+            "ads": sum(l.get("ads") or 0 for l in last),
+            "mediaFiles": sum(l.get("mediaFiles") or 0 for l in last),
+            "tags": p["tags"],
+            "chains": p["chains"],
+        })
+    return rows
+
+
+def _report(vmap, breaks, positions, unique_tags, budget, summary):
+    """What the dashboard shows: what was read, what was checked, and what was not. Tracking URLs never appear."""
+    not_checked = sum(1 for b in breaks if b["chain"] and (b["chain"][-1].get("limit") or b["chain"][-1].get("notFetched")))
+    inline = sum(1 for b in breaks if b["inline"] and not b["vastUrl"])
+    no_tag = sum(1 for b in breaks if not b["vastUrl"] and not b["inline"])
+    errors = sum(
+        1 for b in breaks
+        if b["vastUrl"] and b["chain"] and b["chain"][-1].get("error") and not b["chain"][-1].get("limit")
+    )
+    read = len(breaks)
+    if summary["breaksWithAds"] == 0:
+        verdict = "failed"
+    elif not_checked or errors or read < vmap["breaksInVmap"]:
+        verdict = "partial"
+    else:
+        verdict = "ok"
+    return {
+        "verdict": verdict,
+        "breaksInVmap": vmap["breaksInVmap"],
+        "breaksRead": read,
+        "maxBreaks": MAX_AD_BREAKS,
+        "checked": read - not_checked,
+        "notChecked": not_checked,
+        "withAds": summary["breaksWithAds"],
+        "errors": errors,
+        "inline": inline,
+        "noTag": no_tag,
+        "uniqueVastUrls": unique_tags,
+        "fetchesUsed": budget["fetches"],
+        "maxFetches": MAX_FETCHES,
+        "positions": _position_rows(positions),
+    }
 
 
 def _summary(chains):
