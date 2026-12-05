@@ -303,6 +303,7 @@ button.danger{color:#f08091}
 .kpi-pop-tag .adcheck table{display:block;overflow-x:auto}
 .kpi-pop-tag .adcheck{max-height:320px;overflow:auto}
 .kpi-pop-adrow{padding:4px 0 4px 10px;border-left:2px solid rgba(255,255,255,.08);margin:4px 0}
+.kpi-pop-group{margin:6px 0} .kpi-pop-group summary{cursor:pointer;font-size:.72rem;padding:4px 0;color:var(--text,#e6edf3)}
 .kpi-pop-row .st{min-width:60px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;font-size:.62rem}
 .kpi-pop-row.played .st{color:#6cdda7}
 .kpi-pop-row.skipped .st,.kpi-pop-row.afc .st{color:#e76624}
@@ -1447,18 +1448,32 @@ function adTagRowHtml(t){
 }
 /* One row per ad break in the VMAP: where it plays, its VAST, and its own fetch button (one request per ad). */
 function adListHtml(hash,breaks){
-  const rows=breaks.map((b,i)=>{
-    const where=[b.timeOffset,b.breakType].filter(Boolean).join(' · ')||'—';
-    const target=b.vastUrl?esc(b.vastUrl):(b.inline?'inline ad (in the VMAP)':'no VAST tag');
-    const fetchBtn=b.vastUrl?`<button type="button" class="ad-check-btn ad-check-vast ad-fetch-btn" data-hash="${esc(hash)}" data-index="${i}" title="Requests only this ad's VAST. This can reach the ad server.">⚠ fetch VAST</button>`:'';
-    const res=S.adCheck&&S.adCheck[hash+'#'+i];
-    return `<div class="kpi-pop-adrow">
-      <div class="kpi-pop-tagline"><span class="st">ad ${i+1}</span><span>${esc(where)}</span><span class="kpi-pop-tagurl">${target}</span></div>
-      <div class="kpi-pop-tagbtns">${fetchBtn}</div>
-      ${res?adCheckHtml(res):''}
-    </div>`;
+  /* Group by ad break (the VMAP time position). Each break is a collapsible list of its ads. */
+  const groups=new Map();
+  breaks.forEach((b,i)=>{
+    const key=b.timeOffset||'-';
+    if(!groups.has(key))groups.set(key,{key,breakType:b.breakType,items:[]});
+    groups.get(key).items.push({b,i});
+  });
+  const html=[...groups.values()].map(g=>{
+    const stateKey=hash+'|'+g.key;
+    const open=S.adGroupOpen&&S.adGroupOpen[stateKey]?' open':'';
+    const rows=g.items.map(({b,i})=>{
+      const target=b.vastUrl?esc(b.vastUrl):(b.inline?'inline ad (in the VMAP)':'no VAST tag');
+      const fetchBtn=b.vastUrl?`<button type="button" class="ad-check-btn ad-check-vast ad-fetch-btn" data-hash="${esc(hash)}" data-index="${i}" title="Requests only this ad's VAST. This can reach the ad server.">⚠ fetch VAST</button>`:'';
+      const res=S.adCheck&&S.adCheck[hash+'#'+i];
+      return `<div class="kpi-pop-adrow">
+        <div class="kpi-pop-tagline"><span class="st">ad ${i+1}</span><span class="kpi-pop-tagurl">${target}</span></div>
+        <div class="kpi-pop-tagbtns">${fetchBtn}</div>
+        ${res?adCheckHtml(res):''}
+      </div>`;
+    }).join('');
+    const where=esc(g.key)+(g.breakType?' · '+esc(g.breakType):'');
+    return `<details class="kpi-pop-group" data-key="${esc(stateKey)}"${open}>
+      <summary>Ad break ${where} · ${g.items.length} ad${g.items.length===1?'':'s'}</summary>${rows}
+    </details>`;
   }).join('');
-  return `<div class="kpi-pop-subhead">Ads in this VMAP (${breaks.length})</div>${rows}`;
+  return `<div class="kpi-pop-subhead">Ad breaks in this VMAP (${groups.size}) · ${breaks.length} ads</div>${html}`;
 }
 function renderTracksPopover(){
   const avail=S.availableTracks||{1:[],2:[],3:[],4:[]};
@@ -4835,6 +4850,9 @@ function attachPopHandlers(type){
   kpiPopEl.querySelectorAll('.ad-check-btn:not(.ad-fetch-btn)').forEach(btn=>{
     btn.onclick=ev=>{ev.stopPropagation();popPinned=true;runAdCheck(btn.dataset.hash,btn.dataset.mode==='vast');};
   });
+  kpiPopEl.querySelectorAll('details.kpi-pop-group').forEach(d=>{
+    d.addEventListener('toggle',()=>{S.adGroupOpen=S.adGroupOpen||{};S.adGroupOpen[d.dataset.key]=d.open;});
+  });
   kpiPopEl.querySelectorAll('.ad-fetch-btn').forEach(btn=>{
     btn.onclick=ev=>{ev.stopPropagation();popPinned=true;runAdFetch(btn.dataset.hash,+btn.dataset.index);};
   });
@@ -5729,7 +5747,7 @@ function adCheckGroupsHtml(rep){
       +'</tr>'
       +'<tr><td colspan="8"><details><summary>Breaks and chain (position '+esc(p.position)+')</summary>'+detail+'</details></td></tr>';
   }).join('');
-  return '<table><thead><tr><th>VMAP position</th><th>Ads</th><th>With ads</th><th>Not checked</th><th>Errors</th><th>Ads</th><th>Media</th><th>Result</th></tr></thead><tbody>'+rows+'</tbody></table>';
+  return '<table><thead><tr><th>VMAP position</th><th>Ads in VMAP</th><th>With ads</th><th>Not checked</th><th>Errors</th><th>Ads (VAST)</th><th>Media</th><th>Result</th></tr></thead><tbody>'+rows+'</tbody></table>';
 }
 /* One line per chain step. Shows host and path only; tracking URLs are never fetched or shown. */
 function adCheckChainHtml(chain){
