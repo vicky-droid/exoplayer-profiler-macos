@@ -240,7 +240,7 @@ button.danger{color:#f08091}
 }
 .kpi.has-pop{cursor:pointer}
 .kpi.has-pop:hover{border-color:#3d4350;transform:translateY(-1px);box-shadow:0 6px 20px rgba(0,0,0,.35)}
-.kpi .v{font-size:2.25rem;letter-spacing:-.05em;font-variant-numeric:tabular-nums}
+.kpi .v{font-size:clamp(1.35rem,2.3vw,2.25rem);letter-spacing:-.05em;font-variant-numeric:tabular-nums}
 .kpi .v{
   display:block;
   min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
@@ -254,7 +254,7 @@ button.danger{color:#f08091}
 .kpi .pop-hint{font-size:.58rem;color:#7d808a;letter-spacing:0;font-weight:600;opacity:.8;display:inline-flex;align-items:center;gap:2px}
 .kpi .s{
   font-size:.78rem;color:#7d808a;
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  white-space:normal;overflow-wrap:anywhere;
   max-width:100%;display:block;min-width:0;
 }
 .kpi:focus-within{border-color:#4c4e59;box-shadow:0 0 0 3px rgba(125,117,255,.1)}
@@ -507,6 +507,23 @@ tr:hover td{background:#1a1d24}
   #tableSearch{order:3;width:100%;min-width:0}
   #dzBox{padding:52px 24px;margin:16px}
 }
+
+/* Ad tag check result (plan 16). Status is text first; colour only supports it. */
+.adcheck{font-size:.78rem;line-height:1.5;color:var(--text);padding:8px 4px;max-width:100%;overflow-wrap:anywhere}
+.adcheck-head{margin-bottom:6px;color:var(--muted)}
+.adcheck-banner{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line2);border-radius:8px;padding:8px 10px;background:var(--panel2)}
+.adcheck-badge{font-weight:700;font-size:.68rem;letter-spacing:.06em;border-radius:6px;padding:2px 8px;border:1px solid currentColor;white-space:nowrap}
+.adcheck-badge.ok{color:var(--green)} .adcheck-badge.partial{color:var(--amber)} .adcheck-badge.failed{color:var(--red)}
+.adcheck-counts{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.adcheck-counts span{font-size:.68rem;padding:2px 8px;border:1px solid var(--line2);border-radius:20px;color:var(--muted)}
+.adcheck table{width:100%;border-collapse:collapse;font-size:.72rem}
+.adcheck th,.adcheck td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+.adcheck th{color:var(--muted);font-weight:600}
+.adcheck td.url{word-break:break-all}
+.adcheck .res-ok{color:var(--green)} .adcheck .res-partial{color:var(--amber)} .adcheck .res-bad{color:var(--red)} .adcheck .res-muted{color:var(--muted)}
+.adcheck details{margin-top:2px} .adcheck details summary{cursor:pointer;color:var(--muted)}
+.adcheck-step{font-family:ui-monospace,monospace;font-size:.68rem;color:var(--muted);margin:2px 0 2px 10px}
+.adcheck-msg{color:var(--muted)}
 </style>
 </head>
 <body>
@@ -515,7 +532,7 @@ tr:hover td{background:#1a1d24}
 <div id="dropzone">
   <div id="dzBox">
     <h1>📂 Drop your <span>session.json</span> here</h1>
-    <p>or click to select · ExoPlayer Profiler <b>v3</b> — ABR · Waterfall · Stall Forensics · Diagnosis</p>
+    <p>or click to select · ExoPlayer Profiler <b>v4</b> — ABR · Waterfall · Stall Forensics · Diagnosis</p>
     <div class="tips">
       ⌨ <b>drag</b> to pan &nbsp;·&nbsp; <b>wheel</b> zoom &nbsp;·&nbsp; <b>dbl-click</b> reset<br>
       ▶ <b>replay</b> the session &nbsp;·&nbsp; <b>click</b> a red stall zone → forensic analysis<br>
@@ -1589,8 +1606,8 @@ function parseOperations(evs, fullRange){
 }
 
 const OP_COLORS = {
-  ad_break: '#f78166',
-  ad: '#f78166',
+  ad_break: '#00a888',
+  ad: '#00a888',
   drm_license: '#8957e5',
   drm: '#8957e5',
   authorization: '#58a6ff',
@@ -1600,6 +1617,25 @@ const OP_COLORS = {
   playback: '#3fb950',
   session: '#e3b341'
 };
+
+/* Ad breaks: pre-roll and mid-roll get two shades of one teal family, apart from the DRM/drops orange. */
+/* Ads are one aqua family (pre-roll solid, mid-roll lighter, labelled by text). AFC skips are orange, which reads apart from aqua under colour-blindness. */
+const AD_PRE_COLOR='#00a888',AD_MID_COLOR='#7fd6c4',AD_START_COLOR='#00a888',AD_AFC_COLOR='#e76624';
+function adBreakPosition(op){
+  if(!op||op.operation!=='ad_break')return null;
+  const p=String((op.details&&op.details.contentTimePosition)||'').toUpperCase();
+  return p==='PREROLL'?'PRE':p==='MIDROLL'?'MID':null;
+}
+function adBreakColor(op){
+  const p=adBreakPosition(op);
+  return p==='PRE'?AD_PRE_COLOR:p==='MID'?AD_MID_COLOR:null;
+}
+function adBreakLabel(op){
+  const p=adBreakPosition(op);
+  if(!p)return null;
+  const n=(op.details&&op.details.totalAds!=null)?op.details.totalAds+' ads · ':'';
+  return 'ad '+p+' · '+n+fmtDur(op.dur);
+}
 
 function colorForOp(opType, category) {
   const key = String(opType || '').toLowerCase();
@@ -2027,6 +2063,8 @@ function analyse(raw){
   const norm = normaliseSession(raw);
   const evs = norm.events.map((e,i)=>({...e,idx:i,rel:e.rel,timeMs:e.rel,cat:e.cat,category:e.category||e.cat}));
   evs.sort((a,b)=>a.rel-b.rel||a.idx-b.idx);
+  /* idx must equal the position in the sorted list: every lookup is S.events[idx] */
+  evs.forEach((e,i)=>{e.idx=i});
   const t0=evs.length?evs[0].rel:0;
   const full=Math.max(1000,(norm.session?.durationMs||0),evs.length?evs[evs.length-1].rel+500:1000);
 
@@ -2927,6 +2965,25 @@ function computeKpis(ctx){
     });
   }
 
+  // Ads card: only when the session has ad events. Ad breaks with no end event are called out.
+  const adStarts=evs.filter(e=>e.event==='ad_break_start').length;
+  const adBreakEnds=evs.filter(e=>e.event==='ad_break_end').length;
+  const adsPlayed=evs.filter(e=>e.event==='ad_start').length;
+  const adAfc=evs.filter(e=>e.event==='ad_skipped_afc_policy').length;
+  if(adStarts||adsPlayed||adAfc){
+    const noEnd=Math.max(0,adStarts-adBreakEnds);
+    const parts=[adsPlayed+' ad'+(adsPlayed===1?'':'s')+' started'];
+    if(adAfc)parts.push(adAfc+' skipped by AFC');
+    if(noEnd)parts.push(noEnd+' with no end event');
+    out.push({
+      v: String(adStarts||adsPlayed),
+      l: 'Ad breaks',
+      s: parts.join(' · '),
+      cls: (noEnd||adAfc)?'warn':'good',
+      type: 'ads'
+    });
+  }
+
   // Card 7: Device - manufacturer + model + package name
   const det=[];
   const sse=evs.find(e=>e.event==='SessionStart');
@@ -3807,7 +3864,8 @@ function buildPanels(){
   });
   stOpsPanel=addPanel('OPERATIONS','paired spans',44,(ctx,W,H)=>{
     const ops=S.operations||[];
-    if(!ops.length){
+    const hasAdMarkers=(S.events||[]).some(e=>e.event==='ad_start'||e.event==='ad_skipped_afc_policy');
+    if(!ops.length&&!hasAdMarkers){
       ctx.fillStyle='#484f58';ctx.font='8px ui-monospace,monospace';ctx.textBaseline='middle';
       ctx.fillText('no paired operations observed (_start / _end events)',4,H/2+1);
       return;
@@ -3819,7 +3877,7 @@ function buildPanels(){
       const r=op.row!=null?op.row:0;
       const y=r*rowHeight+2;
       const h=rowHeight-4;
-      const baseColor=colorForOp(op.operation,op.category);
+      const baseColor=adBreakColor(op)||colorForOp(op.operation,op.category);
       if(op.status==='completed'){
         const x0=xOf(op.start);
         const x1=xOf(op.end);
@@ -3831,22 +3889,30 @@ function buildPanels(){
         ctx.strokeRect(Math.max(0,x0)+0.5,y+0.5,Math.min(W,bw)-1,h-1);
         if(bw>24){
           ctx.fillStyle='#ffffff';ctx.textAlign='left';
-          const labelText=op.operation+' ('+fmtDur(op.dur)+')';
+          const labelText=adBreakLabel(op)||(op.operation+' ('+fmtDur(op.dur)+')');
           ctx.fillText(labelText,Math.max(2,x0+3),y+h/2+0.5);
         }
       }else if(op.status==='incomplete'){
+        /* the SDK sends no ad_end, so an ad span is never "complete": its ad_start diamond marks it instead */
+        if(op.operation==='ad')continue;
         const x0=xOf(op.start);
         const x1=xOf(S.fullRange||op.start+2000);
         if(x1<0||x0>W)continue;
         const bw=Math.max(10,x1-x0);
-        ctx.fillStyle=baseColor+'44';
-        ctx.fillRect(Math.max(0,x0),y,Math.min(W,bw),h);
-        ctx.strokeStyle=baseColor;ctx.setLineDash([4,3]);
-        ctx.strokeRect(Math.max(0,x0)+0.5,y+0.5,Math.min(W,bw)-1,h-1);
+        /* no end event: hatched to the session end, labelled as missing, not as still running */
+        const bx=Math.max(0,x0),bwClip=Math.min(W,bw);
+        ctx.save();
+        ctx.beginPath();ctx.rect(bx,y,bwClip,h);ctx.clip();
+        ctx.fillStyle=baseColor+'22';ctx.fillRect(bx,y,bwClip,h);
+        ctx.strokeStyle=baseColor+'88';ctx.lineWidth=1;
+        for(let k=-h;k<bwClip+h;k+=6){ctx.beginPath();ctx.moveTo(bx+k,y+h);ctx.lineTo(bx+k+h,y);ctx.stroke()}
+        ctx.restore();
+        ctx.strokeStyle=baseColor;ctx.lineWidth=1;ctx.setLineDash([4,3]);
+        ctx.strokeRect(bx+0.5,y+0.5,bwClip-1,h-1);
         ctx.setLineDash([]);
         if(bw>24){
           ctx.fillStyle='#e3b341';ctx.textAlign='left';
-          ctx.fillText('⚡ '+op.operation+' [active]',Math.max(2,x0+3),y+h/2+0.5);
+          ctx.fillText('⚠ '+op.operation+' · no end event',bx+3,y+h/2+0.5);
         }
       }else if(op.status==='unmatched_end'){
         const x1=xOf(op.end);
@@ -3855,6 +3921,25 @@ function buildPanels(){
         ctx.arc(x1,y+h/2,4,0,7);ctx.fill();
         ctx.fillStyle='#ffa198';ctx.textAlign='left';
         ctx.fillText('⚠ '+op.operation+'_end (unmatched)',x1+6,y+h/2+0.5);
+      }
+    }
+    /* Ad starts (diamond, teal) and AFC skips (magenta ⊘) along the top edge. An AFC skip is a point:
+       the SDK sends no AFC start or end, only AD_SKIPPED_AFC_POLICY. */
+    ctx.font='7px ui-monospace,monospace';ctx.textBaseline='middle';ctx.textAlign='left';
+    for(const e of (S.events||[])){
+      if(e.event!=='ad_start'&&e.event!=='ad_skipped_afc_policy')continue;
+      const x=xOf(e.rel);
+      if(x<0||x>W)continue;
+      const cy=7;
+      if(e.event==='ad_start'){
+        ctx.fillStyle=AD_START_COLOR;ctx.beginPath();
+        ctx.moveTo(x,cy-4);ctx.lineTo(x+4,cy);ctx.lineTo(x,cy+4);ctx.lineTo(x-4,cy);ctx.closePath();ctx.fill();
+        const adId=(e.details&&e.details.adId)||'';
+        ctx.fillText('ad '+(e.details&&e.details.sequence!=null?e.details.sequence:'')+' '+String(adId),x+6,cy);
+      }else{
+        ctx.fillStyle=AD_AFC_COLOR;ctx.beginPath();
+        ctx.arc(x,cy,4,0,Math.PI*2);ctx.lineWidth=1;ctx.strokeStyle=AD_AFC_COLOR;ctx.stroke();
+        ctx.fillText('⊘ AFC skip',x+6,cy);
       }
     }
   });
@@ -4801,6 +4886,15 @@ function onClick(ev){
   const r=cv.getBoundingClientRect();const x=ev.clientX-r.left,y=ev.clientY-r.top;
   const t=S.view.v0+(x/r.width)*(S.view.v1-S.view.v0);
   if(p===stOpsPanel){
+    /* top-edge markers (ad starts, AFC skips) sit above the spans, so they win the click */
+    if(y<=14){
+      let best=null,bd=10;
+      for(const e of (S.events||[])){
+        if(e.event!=='ad_start'&&e.event!=='ad_skipped_afc_policy')continue;
+        const d=Math.abs(xOf(e.rel)-x);if(d<bd){bd=d;best=e}
+      }
+      if(best){select({type:'event',idx:best.idx});return}
+    }
     const op=opAt(t,y,p.canvas._h);
     if(op){select({type:'operation',idx:S.operations.indexOf(op)});return}
   }
@@ -5394,24 +5488,88 @@ function renderTable(){
 /* ── Ad tag check (plan 16, T5): POST /api/ad-check with the session id and the tag's uriHash.
    The bridge reads the URL from the session. Only the result is shown; query strings are never shown. ── */
 function adCheckHtml(res){
-  if(res.status==='loading')return '<span class="adcheck-msg">Checking ad tag…</span>';
-  if(res.status==='error')return '<span style="color:#f78166">'+esc(res.msg)+'</span>';
+  if(res.status==='loading')return '<span class="adcheck-msg" role="status" aria-busy="true">Checking ad tag…</span>';
+  if(res.status==='error')return '<span class="res-bad" role="status">'+esc(res.msg)+'</span>';
   const r=res.body||{};
-  const lines=[];
-  lines.push('<b>'+esc(r.kind==='vast'?'VAST tag':'VMAP')+'</b> · tag '+esc(r.tag||'')+(r.tagStatus!=null?' · HTTP '+esc(r.tagStatus):''));
-  if(r.error)lines.push('<span style="color:#f78166">⚠ '+esc(r.error)+'</span>');
-  if(r.summary)lines.push('breaks with ads: '+esc(r.summary.breaksWithAds)+' / '+esc(r.summary.breaks));
-  for(const b of (r.breaks||[])){
-    lines.push('· break '+esc(b.timeOffset||'—')+' '+esc(b.breakType||'')+(b.inline?' (inline VAST)':''));
-    for(const s of (b.chain||[])){
-      const bits=[];
-      if(s.status!=null)bits.push('HTTP '+esc(s.status));
-      if(s.parsed){bits.push('VAST '+esc(s.version||'?'));if(s.isWrapper)bits.push('wrapper');bits.push('ads '+esc(s.ads));bits.push('media '+esc(s.mediaFiles));}
-      if(s.error)bits.push('<span style="color:#f78166">⚠ '+esc(s.error)+'</span>');
-      lines.push('&nbsp;&nbsp;↳ '+esc(s.url||'')+(bits.length?' · '+bits.join(' · '):''));
-    }
+  const head='<div class="adcheck-head"><b>'+esc(r.kind==='vast'?'VAST tag':'VMAP')+'</b> · '+esc(r.tag||'')+(r.tagStatus!=null?' · HTTP '+esc(r.tagStatus):'')+'</div>';
+  const rep=r.report;
+  if(!rep){
+    /* a plain VAST tag, or a tag that failed before any break was read */
+    const chain=(r.breaks&&r.breaks[0]&&r.breaks[0].chain)||[];
+    const banner=r.error?'<div class="adcheck-banner"><span class="adcheck-badge failed">FAILED</span><span>'+esc(r.error)+'</span></div>':'';
+    return '<div class="adcheck">'+head+banner+adCheckChainHtml(chain)+'</div>';
   }
-  return '<div style="font-size:.78rem;line-height:1.5;padding:4px 0">'+lines.join('<br>')+'</div>';
+  return '<div class="adcheck">'+head+adCheckStatusHtml(r,rep)+adCheckCountsHtml(rep)+adCheckGroupsHtml(rep)+'</div>';
+}
+/* Verdict banner: a text badge first, so the meaning never depends on colour alone. */
+function adCheckStatusHtml(r,rep){
+  const v=rep.verdict;
+  const label={ok:'OK',partial:'PARTIAL',failed:'FAILED'}[v]||'UNKNOWN';
+  let text;
+  if(v==='ok'){
+    text='All '+rep.breaksRead+' breaks checked. '+rep.withAds+' have ads.';
+  }else if(v==='partial'){
+    text='Checked '+rep.checked+' of '+rep.breaksInVmap+' ad breaks. '+rep.notChecked+' were not checked because the check stops after '+rep.maxFetches+' requests, so they are unknown, not broken. '+rep.errors+' had errors.';
+    if(rep.breaksRead<rep.breaksInVmap)text+=' The VMAP lists '+rep.breaksInVmap+' breaks; only the first '+rep.maxBreaks+' are read.';
+  }else{
+    text=r.error?String(r.error):'No break in this VMAP has ads.';
+  }
+  return '<div class="adcheck-banner" role="status"><span class="adcheck-badge '+esc(v)+'">'+esc(label)+'</span><span>'+esc(text)+'</span></div>';
+}
+function adCheckCountsHtml(rep){
+  const chips=[
+    rep.breaksInVmap+' in VMAP',
+    rep.breaksRead+' read',
+    rep.withAds+' with ads',
+    rep.notChecked+' not checked',
+    rep.errors+' errors',
+    rep.uniqueVastUrls+' unique VAST URL'+(rep.uniqueVastUrls===1?'':'s'),
+    rep.fetchesUsed+' / '+rep.maxFetches+' fetches'
+  ];
+  return '<div class="adcheck-counts">'+chips.map(c=>'<span>'+esc(c)+'</span>').join('')+'</div>';
+}
+function adCheckPositionResult(p){
+  if(p.inline===p.breaks)return {text:'Inline (not verified)',cls:'res-muted'};
+  if(p.notChecked===p.breaks)return {text:'Not checked',cls:'res-partial'};
+  if(p.errors>0)return {text:'Error',cls:'res-bad'};
+  if(p.withAds===p.breaks)return {text:'OK',cls:'res-ok'};
+  if(p.withAds===0)return {text:'No ads',cls:'res-partial'};
+  return {text:'Partial',cls:'res-partial'};
+}
+/* One row per VMAP time position. The details list each break's tag (host and path) and its chain. */
+function adCheckGroupsHtml(rep){
+  const rows=(rep.positions||[]).map((p,i)=>{
+    const res=adCheckPositionResult(p);
+    const cell=v=>v==null?'—':esc(v);
+    const detail=(p.chains||[]).map((chain,k)=>
+      '<div class="adcheck-step">break '+(k+1)+' · '+esc(p.tags[k]||'')+'</div>'+adCheckChainHtml(chain)
+    ).join('');
+    return '<tr>'
+      +'<td>'+esc(p.position)+(p.breakType?' <span class="res-muted">'+esc(p.breakType)+'</span>':'')+'</td>'
+      +'<td>'+cell(p.breaks)+'</td>'
+      +'<td>'+cell(p.withAds)+'</td>'
+      +'<td>'+cell(p.notChecked)+'</td>'
+      +'<td>'+cell(p.errors)+'</td>'
+      +'<td>'+cell(p.ads)+'</td>'
+      +'<td>'+cell(p.mediaFiles)+'</td>'
+      +'<td class="'+res.cls+'">'+esc(res.text)+'</td>'
+      +'</tr>'
+      +'<tr><td colspan="8"><details><summary>Breaks and chain (position '+esc(p.position)+')</summary>'+detail+'</details></td></tr>';
+  }).join('');
+  return '<table><thead><tr><th>VMAP position</th><th>Breaks</th><th>With ads</th><th>Not checked</th><th>Errors</th><th>Ads</th><th>Media</th><th>Result</th></tr></thead><tbody>'+rows+'</tbody></table>';
+}
+/* One line per chain step. Shows host and path only; tracking URLs are never fetched or shown. */
+function adCheckChainHtml(chain){
+  const out=[];
+  for(const s of (chain||[])){
+    const bits=[];
+    if(s.status!=null)bits.push('HTTP '+esc(s.status));
+    if(s.parsed){bits.push('VAST '+esc(s.version||'?'));if(s.isWrapper)bits.push('wrapper');bits.push('ads '+esc(s.ads));bits.push('media '+esc(s.mediaFiles));}
+    if(s.limit)bits.push('<span class="res-partial">not checked: fetch limit</span>');
+    else if(s.error)bits.push('<span class="res-bad">'+esc(s.error)+'</span>');
+    out.push('<div class="adcheck-step">↳ '+esc(s.url||'')+(bits.length?' · '+bits.join(' · '):'')+'</div>');
+  }
+  return out.join('')||'<div class="adcheck-step">no steps</div>';
 }
 async function runAdCheck(hash){
   S.adCheck=S.adCheck||{};
@@ -5834,6 +5992,8 @@ function bootstrap(raw){
   renderDiagnosis();
   buildDeviceReport();
   renderDeviceReport();
+  /* ads are the main reason to open a session: show the Operations lane without a toggle */
+  TL.detail = (S.events||[]).some(e=>e.event==='ad_break_start'||e.event==='ad_start'||e.event==='ad_skipped_afc_policy');
   tlRefresh();
   layoutPanels();
   setView(0,tlHomeEnd(S.events,S.fullRange));
