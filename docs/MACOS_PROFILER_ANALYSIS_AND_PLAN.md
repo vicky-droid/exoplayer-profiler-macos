@@ -1095,6 +1095,13 @@ the data, not the ambition.
 F11–F13 (the ad work and the redaction/clustering work) are independent of this chain
 and can run in parallel with it.
 
+**Status (2026-12-08).** Part 1 is implemented in the dashboard: live-vs-VOD is read
+from the captured manifest refresh (`sessionLiveness()`), preferring a content refresh
+that carries a parsed manifest, and a new **Manifest card** shows the captured facts
+(dashboard commit `0720be7`). Part 1's rule is now trustworthy because **D9 landed** in
+the library (`f29e1fd`). Parts 2 and 3 (DVR band labelling against the declared depth,
+and the refresh-cadence flags) are not implemented yet.
+
 #### F8 — Read the captured manifest fields, and label live/VOD from them
 
 **What.**
@@ -1185,6 +1192,14 @@ labelling and cadence flagging for each.
 **Effort.** S.
 
 ---
+
+**Status (2026-12-08).** Part 1 is implemented as the **read-only** Manifest card in the
+dashboard (`manifestFacts()`, `sessionLiveness()`, `renderManifestPopover()`, dashboard
+commit `0720be7`): it lists every manifest refresh — kind, type, liveness, period count,
+DVR window, declared update cadence and depth, observed refresh interval — and every
+manifest the session requested. There is **no Fetch button yet**: Part 2 (the bridge
+endpoint) and Part 3 (the DASH/HLS rule sets) are not implemented, so the bridge still
+makes no outbound request other than the VMAP/VAST ad check.
 
 #### F9 — Manifest card, and a bridge that fetches only on request
 
@@ -1421,7 +1436,7 @@ silent data loss with a known-good commit already written.
 | D5 | The upload directory resolves to `~/Documents/ExoProfiler/uploads`, not the repo's `uploads/`, which is inconsistent with `README.md` §"File Structure" and surprises anyone scripting against the repo. | `v4-fixes` | Make the directory configurable via env var, document the default, and align the README. |
 | **D6** | **The shipped macOS app runs with debug mode on by default.** `app.py:116` reads `EXOPROFILER_DEBUG` with default `"1"`, so `webview.start(debug=True)` is the default behaviour for every user. | `v4-fixes` | Default to off; `EXOPROFILER_DEBUG=1` becomes the opt-in. One-line change. |
 | **D7** | **The FL SDK's AFC-skip reporting path is committed without a test.** `PlaybackProfilerAnalyticsReporter.kt:195`–`:210` handles `AD_SKIPPED_AFC_POLICY`; no test in `fl-android-analytics/src/test/` covers it. | `fl-android-sdk` | Add a unit test for the reporter's AFC branch before this is relied on. **Local commit only — no push without explicit approval.** |
-| **D9** | **The manifest refresh records the wrong liveness and is emitted before the manifest is parsed.** `isLive` is computed from the window that is current when the refresh fires (`PlaybackProfilerEngine.kt:233`), which during an IMA session is the ad placeholder — so a VOD session reports live. The refresh fires before `currentManifest` is available, so `manifestType`, `minimumUpdatePeriodMs` and `timeShiftBufferDepthMs` are null. And the one-VOD-refresh-per-session guard is global, so an ad refresh consumes the content's slot and the content's own refresh is never emitted. Measured on sessions `fdea5f87-…` (run 1) and `152ff34d-…` (run 2), 2026-12-08: 19 manifest loads, 2 refreshes, the content one wrong (§3.21). | `library-agent-a` | Emit the refresh once the manifest is parsed, compute `isLive` from the **content** window, and make the one-refresh guard per content kind. Blocks F8 Part 1 from trusting `isLive`. |
+| **D9** | **FIXED 2026-12-08 — `library-agent-a` `f29e1fd`.** The manifest refresh recorded the wrong liveness and was emitted before the manifest was parsed. `isLive` was computed from the window that is current when the refresh fires (`PlaybackProfilerEngine.kt:233`), which during an IMA session is the ad placeholder — so a VOD session reported live. The refresh fired before `currentManifest` was available, so `manifestType`, `minimumUpdatePeriodMs` and `timeShiftBufferDepthMs` were null. And the one-VOD-refresh-per-session guard was global, so an ad refresh consumed the content's slot and the content's own refresh was never emitted. Measured on sessions `fdea5f87-…` (run 1) and `152ff34d-…` (run 2), 2026-12-08: 19 manifest loads, 2 refreshes, the content one wrong (§3.21). **The fix:** liveness comes from a content window (an ad placeholder window is skipped), the guard is per content kind (`ManifestRefreshPolicy`), and a refresh emitted before the manifest was parsed no longer consumes the slot, so the parsed refresh that follows carries the manifest's facts. 7 new unit tests; 111 pass. | `library-agent-a` | Fixed. F8 Part 1 can trust `isLive`. Still not verified on a device: the fix needs a re-run of the sample app to confirm the content refresh carries `manifestType: DASH` and the DVR fields. |
 | **D10** | **The library had no raw sink, so the VMAP/VAST check was unreachable for every uploaded session.** `FileSink` always serialised with `includeRaw = false` and the engine created only the redacted sink, so no session JSON carried `uriRaw`; the bridge refuses to fetch a redacted tag. The 2026-12-05 run worked only through the now-deleted live-ingest path (§3.22). | `library-agent-a` | **Fixed 2026-12-08** in `7ce2d8c`: a real raw sink, gated on a debuggable build with `captureRawLocal` on and a loopback `uploadUrl`; the redacted file still owns the journal. Library tests 104 pass. |
 
 ---
