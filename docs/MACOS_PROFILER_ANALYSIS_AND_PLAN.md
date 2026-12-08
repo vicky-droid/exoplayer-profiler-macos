@@ -646,35 +646,43 @@ investigations. There is no signature concept and no "30 of 50 share signature X
 invited to trust it (§3.5). A real session shows that the recorded value is **wrong for
 VOD** and that the refresh carrying the content manifest's facts is often never emitted.
 
-**Evidence.** Session `152ff34d-3aff-45a9-8ebb-a07825935126` (FL sample app, built-in
-content "Google IMA CSAI Pre - Mid-roll - DASH VOD", 2026-12-08, 65 s) contains exactly
-two `MANIFEST/Refresh` events:
+**Evidence.** Two runs of the same FL sample-app asset (built-in content "Google IMA CSAI
+Pre - Mid-roll - DASH VOD", 2026-12-08, 65 s) were captured, and **both** contain exactly
+two `MANIFEST/Refresh` events. Run 1 is the redacted session `fdea5f87-2e07-4030-9356-
+1253941b1d9a`; run 2 is the raw session `152ff34d-3aff-45a9-8ebb-a07825935126`:
 
-| tMs | contentKind | `isLive` | `manifestType` | periodCount |
-|---|---|---|---|---|
-| 27 | CONTENT | **true** | **null** | 1 |
-| 454 | AD | false | DASH | 1 |
+| Session | tMs | contentKind | `isLive` | `manifestType` | periodCount |
+|---|---|---|---|---|---|
+| `fdea5f87` (run 1) | 27 | CONTENT | **true** | **null** | 1 |
+| `fdea5f87` (run 1) | 454 | AD | false | DASH | 1 |
+| `152ff34d` (run 2) | 51 | CONTENT | **true** | **null** | 1 |
+| `152ff34d` (run 2) | 618 | AD | false | DASH | 1 |
 
-The content is a DASH **VOD** (`tears.mpd`, loaded at tMs 343). Three separate defects
-sit in one function (`PlaybackProfilerEngine.kt:223`–`296`):
+The content is a DASH **VOD** (`tears.mpd`, requested at tMs 343 in run 1 and tMs 531 in
+run 2). Three separate defects sit in one function
+(`PlaybackProfilerEngine.kt:223`–`296`):
 
 1. **`isLive` is computed from the window that happens to be current**
-   (`:233`, `window.isLive() || window.isDynamic`). At tMs 27 the current window was the
-   IMA ad placeholder, whose timeline is dynamic — so a VOD session reports live.
+   (`:233`, `window.isLive() || window.isDynamic`). At the content refresh the current
+   window was the IMA ad placeholder, whose timeline is dynamic — so a VOD session
+   reports live.
 2. **The refresh fires before the manifest is parsed.** The content manifest request
-   starts at tMs 343, 316 ms *after* the refresh; `attachedPlayer?.currentManifest` was
-   still null, so `manifestType`, `minimumUpdatePeriodMs` and `timeShiftBufferDepthMs`
-   are all null.
+   starts 316 ms *after* the refresh in run 1 (343 vs 27) and 480 ms after it in run 2
+   (531 vs 51); `attachedPlayer?.currentManifest` was still null, so `manifestType`,
+   `minimumUpdatePeriodMs` and `timeShiftBufferDepthMs` are all null.
 3. **The one-VOD-refresh-per-session guard is global, not per content kind**
    (`hasEmittedVodManifestRefresh`, `:159`, `:241`–`:243`). The **ad** manifest's refresh
    (`isLive: false`) consumed the session's single VOD refresh slot, so the content's own
    refresh — the one that would have carried the content manifest's facts — was never
    emitted.
 
-The consequence is visible in the session's own timeline: **9 manifest loads** (the
-content DASH manifest at 343 ms, the ad's HLS manifests at 690/1096/1510/22343/32224/
-42225/52253 ms, and a content HLS manifest at 14291 ms) produce **2 refresh events**,
-neither of which describes the content manifest.
+The consequence is visible in the session's own timeline: **19 manifest load requests**
+— the one content DASH manifest plus the ad's HLS playlists, three per ad break across
+six ad breaks (18 in total) — produce **2 refresh events**, neither of which describes the
+content manifest. The 5–6 `TIMELINE/PeriodTransition` events in the same sessions are all
+`contentKind: AD` with `periodId: null`, `periodStartMs: 0` and
+`previousPeriodEndMs: null`, so the dashboard's existing period-join rule (§3.7, F10)
+has nothing to compare and reports nothing.
 
 **Consequence.** A dashboard that classifies live-vs-VOD from "any refresh says live"
 mislabels this VOD as live. One that takes "the last refresh wins" gets the right answer
@@ -1413,7 +1421,7 @@ silent data loss with a known-good commit already written.
 | D5 | The upload directory resolves to `~/Documents/ExoProfiler/uploads`, not the repo's `uploads/`, which is inconsistent with `README.md` §"File Structure" and surprises anyone scripting against the repo. | `v4-fixes` | Make the directory configurable via env var, document the default, and align the README. |
 | **D6** | **The shipped macOS app runs with debug mode on by default.** `app.py:116` reads `EXOPROFILER_DEBUG` with default `"1"`, so `webview.start(debug=True)` is the default behaviour for every user. | `v4-fixes` | Default to off; `EXOPROFILER_DEBUG=1` becomes the opt-in. One-line change. |
 | **D7** | **The FL SDK's AFC-skip reporting path is committed without a test.** `PlaybackProfilerAnalyticsReporter.kt:195`–`:210` handles `AD_SKIPPED_AFC_POLICY`; no test in `fl-android-analytics/src/test/` covers it. | `fl-android-sdk` | Add a unit test for the reporter's AFC branch before this is relied on. **Local commit only — no push without explicit approval.** |
-| **D9** | **The manifest refresh records the wrong liveness and is emitted before the manifest is parsed.** `isLive` is computed from the window that is current when the refresh fires (`PlaybackProfilerEngine.kt:233`), which during an IMA session is the ad placeholder — so a VOD session reports live. The refresh fires before `currentManifest` is available, so `manifestType`, `minimumUpdatePeriodMs` and `timeShiftBufferDepthMs` are null. And the one-VOD-refresh-per-session guard is global, so an ad refresh consumes the content's slot and the content's own refresh is never emitted. Measured on session `152ff34d-…` (2026-12-08): 9 manifest loads, 2 refreshes, the content one wrong (§3.21). | `library-agent-a` | Emit the refresh once the manifest is parsed, compute `isLive` from the **content** window, and make the one-refresh guard per content kind. Blocks F8 Part 1 from trusting `isLive`. |
+| **D9** | **The manifest refresh records the wrong liveness and is emitted before the manifest is parsed.** `isLive` is computed from the window that is current when the refresh fires (`PlaybackProfilerEngine.kt:233`), which during an IMA session is the ad placeholder — so a VOD session reports live. The refresh fires before `currentManifest` is available, so `manifestType`, `minimumUpdatePeriodMs` and `timeShiftBufferDepthMs` are null. And the one-VOD-refresh-per-session guard is global, so an ad refresh consumes the content's slot and the content's own refresh is never emitted. Measured on sessions `fdea5f87-…` (run 1) and `152ff34d-…` (run 2), 2026-12-08: 19 manifest loads, 2 refreshes, the content one wrong (§3.21). | `library-agent-a` | Emit the refresh once the manifest is parsed, compute `isLive` from the **content** window, and make the one-refresh guard per content kind. Blocks F8 Part 1 from trusting `isLive`. |
 | **D10** | **The library had no raw sink, so the VMAP/VAST check was unreachable for every uploaded session.** `FileSink` always serialised with `includeRaw = false` and the engine created only the redacted sink, so no session JSON carried `uriRaw`; the bridge refuses to fetch a redacted tag. The 2026-12-05 run worked only through the now-deleted live-ingest path (§3.22). | `library-agent-a` | **Fixed 2026-12-08** in `7ce2d8c`: a real raw sink, gated on a debuggable build with `captureRawLocal` on and a loopback `uploadUrl`; the redacted file still owns the journal. Library tests 104 pass. |
 
 ---
