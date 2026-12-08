@@ -1360,6 +1360,115 @@ document.addEventListener('click',e=>{
   fetchTrackInfo(Number(b.dataset.probeTt),b.dataset.probeKey,b.dataset.probeChunk);
 });
 
+/* ── Manifest facts ──────────────────────────────────────────────────────────
+   The library records a MANIFEST/Refresh event whenever the timeline changes:
+   the parsed manifest's liveness, type, DVR window, declared update cadence and
+   DVR depth, plus the period count. The manifest loads carry the URLs the
+   session actually fetched. Nothing here needs the network. */
+function manifestFacts(){
+  const refreshes=[];
+  for(const e of S.events){
+    const c=String(e.cat||e.category||'').toUpperCase();
+    if(e.event!=='Refresh'&&!(c==='MANIFEST'&&e.event==='Refresh'))continue;
+    const d=e.details||{};
+    refreshes.push({
+      rel:e.rel,
+      kind:String(e.contentKind||e.kind||'UNKNOWN').toUpperCase(),
+      periodCount:d.periodCount==null?null:Number(d.periodCount),
+      isLive:d.isLive===true,
+      manifestType:d.manifestType||null,
+      winStart:d.liveWindowStartMs==null?null:Number(d.liveWindowStartMs),
+      winEnd:d.liveWindowEndMs==null?null:Number(d.liveWindowEndMs),
+      minUpdate:d.minimumUpdatePeriodMs==null?null:Number(d.minimumUpdatePeriodMs),
+      tsbDepth:d.timeShiftBufferDepthMs==null?null:Number(d.timeShiftBufferDepthMs)
+    });
+  }
+  refreshes.sort((a,b)=>a.rel-b.rel);
+  /* observed cadence: the interval between consecutive refreshes of the same kind */
+  for(const r of refreshes){
+    const prev=refreshes.filter(x=>x.kind===r.kind&&x.rel<r.rel).pop();
+    r.gapMs=prev?r.rel-prev.rel:null;
+  }
+  /* manifests actually requested, grouped by URL */
+  const byUrl=new Map();
+  for(const l of (S.loads||[])){
+    if(l.dataType!=='manifest'||!l.uri)continue;
+    const key=l.uri;
+    if(!byUrl.has(key))byUrl.set(key,{url:key,count:0,first:l.start,last:l.end,dur:0});
+    const m=byUrl.get(key);
+    m.count++;m.dur+=l.dur||0;
+    m.first=Math.min(m.first,l.start);m.last=Math.max(m.last,l.end);
+  }
+  const manifests=[...byUrl.values()].sort((a,b)=>a.first-b.first);
+  return {refreshes,manifests};
+}
+
+/* Live vs VOD, from the captured manifest. A content refresh that carries a
+   parsed manifest is authoritative; a content refresh without one was emitted
+   before the manifest was parsed, so it is marked unparsed; with no content
+   refresh at all the session-id heuristics are used and the answer is inferred. */
+function sessionLiveness(){
+  const f=manifestFacts();
+  const content=f.refreshes.filter(r=>r.kind==='CONTENT');
+  const parsed=content.find(r=>r.manifestType);
+  if(parsed)return {live:parsed.isLive,source:'captured',label:parsed.isLive?'live':'VOD',note:'from the content manifest refresh'};
+  if(content.length)return {live:content[0].isLive,source:'unparsed',label:content[0].isLive?'live':'VOD',note:'the content refresh fired before the manifest was parsed'};
+  const id=(S.raw?.session?.id||'');
+  const heur=id.startsWith('live-')||(S.raw?.session?.packageName==='live-adb');
+  return {live:heur,source:'inferred',label:heur?'live':'VOD',note:'no content manifest refresh — inferred from the session id'};
+}
+
+function renderManifestPopover(){
+  const f=manifestFacts();
+  if(!f.refreshes.length&&!f.manifests.length)return '';
+  const t0=S.events[0]?.rel||0;
+  const live=sessionLiveness();
+  const head=`
+    <div class="kpi-pop-head">
+      <div class="kpi-pop-title">Manifest</div>
+      <span style="font-size:0.65rem;color:#8b949e">${esc(live.label)} · ${esc(live.source)}</span>
+    </div>`;
+  const liveBadge=`<span class="st">${esc(live.label)}</span>`;
+
+  const refreshRows=f.refreshes.map(r=>{
+    const win=(r.winStart!=null&&r.winEnd!=null)?`${fmtDur(r.winEnd-r.winStart)} (${r.winStart}→${r.winEnd})`:'not recorded';
+    const bits=[
+      `<span class="st">${esc(r.kind.toLowerCase())}</span>`,
+      `<span>${esc(fmtDur(r.rel-t0))}</span>`,
+      `<span>${r.manifestType?esc(r.manifestType):'<span style="color:#d29922">type not captured</span>'}</span>`,
+      `<span>${r.isLive?'live':'VOD'}</span>`,
+      `<span>${r.periodCount!=null?r.periodCount+' period'+(r.periodCount===1?'':'s'):'period count not captured'}</span>`,
+      `<span>window ${esc(win)}</span>`
+    ];
+    if(r.minUpdate!=null)bits.push(`<span>update every ${esc(fmtDur(r.minUpdate))}</span>`);
+    if(r.tsbDepth!=null)bits.push(`<span>DVR depth ${esc(fmtDur(r.tsbDepth))}</span>`);
+    if(r.gapMs!=null)bits.push(`<span>refreshed after ${esc(fmtDur(r.gapMs))}</span>`);
+    return `<div class="kpi-pop-row">${bits.map(b=>`<span>${b}</span>`).join('')}</div>`;
+  }).join('');
+
+  const manifestRows=f.manifests.map(m=>{
+    const type=/\.m3u8/i.test(m.url)?'HLS':/\.mpd/i.test(m.url)?'DASH':'—';
+    return `<div class="kpi-pop-row">
+      <span class="st">${esc(type)}</span>
+      <span>${esc(fmtDur(m.first-t0))}</span>
+      <span>${m.count} request${m.count===1?'':'s'}</span>
+      <span class="kpi-pop-tagurl">${esc(m.url)}</span>
+    </div>`;
+  }).join('');
+
+  const unparsed=f.refreshes.some(r=>r.kind==='CONTENT'&&!r.manifestType);
+  const warn=unparsed?`<div class="row warn">⚠ The content refresh was emitted before the manifest was parsed, so its type, DVR window and update cadence were not captured. The library fix is D9 in the macOS profiler plan.</div>`:'';
+
+  return `${head}
+    <div class="kpi-pop-body">
+      <div class="kpi-pop-subhead">Session</div>
+      <div class="kpi-pop-row">${liveBadge}<span>${esc(live.label)}</span><span>${esc(live.note)}</span></div>
+      ${f.refreshes.length?`<div class="kpi-pop-subhead">Manifest refreshes (${f.refreshes.length})</div>${refreshRows}`:''}
+      ${f.manifests.length?`<div class="kpi-pop-subhead">Manifests requested (${f.manifests.length})</div>${manifestRows}`:''}
+      ${warn}
+    </div>`;
+}
+
 /* Ads popover: one row per ad break and one per AFC skip, in time order. Built only from profiler events.
    "played" means an ad_start was seen; the SDK sends no ad_end, so completion is never claimed. */
 function renderAdsPopover(){
@@ -3116,6 +3225,27 @@ function computeKpis(ctx){
     });
   }
 
+  // Manifest card: the manifest facts the library captured (liveness, type, DVR window,
+  // declared update cadence, period count) and the manifests the session requested.
+  const mFacts=manifestFacts();
+  if(mFacts.refreshes.length||mFacts.manifests.length){
+    const mLive=sessionLiveness();
+    const contentRefresh=mFacts.refreshes.find(r=>r.kind==='CONTENT');
+    const mType=contentRefresh?.manifestType||mFacts.refreshes.find(r=>r.manifestType)?.manifestType||'';
+    const mParts=[];
+    if(mType)mParts.push(mType);
+    if(mFacts.manifests.length)mParts.push(mFacts.manifests.length+' manifest'+(mFacts.manifests.length===1?'':'s'));
+    if(mFacts.refreshes.length)mParts.push(mFacts.refreshes.length+' refresh'+(mFacts.refreshes.length===1?'':'es'));
+    const mNoDvr=contentRefresh&&contentRefresh.winStart==null;
+    out.push({
+      v: mLive.label,
+      l: 'Manifest',
+      s: mParts.join(' · ')+(mLive.source!=='captured'?' · '+mLive.source:'')+(mNoDvr?' · no DVR window':''),
+      cls: (mLive.source==='captured'&&!mNoDvr)?'good':(mNoDvr?'warn':''),
+      type: 'manifest'
+    });
+  }
+
   // Card 7: Device - manufacturer + model + package name
   const det=[];
   const sse=evs.find(e=>e.event==='SessionStart');
@@ -4213,7 +4343,7 @@ function renderHeader(){
     return m?`${esc(m[1])}<span class="unit">${esc(m[2])}</span>`:esc(text);
   };
   kpisEl.innerHTML=S.kpis.map((k,i)=>{
-    const hasPop = (k.type === 'errors' || k.type === 'quality' || k.type === 'vst' || k.type === 'ads');
+    const hasPop = (k.type === 'errors' || k.type === 'quality' || k.type === 'vst' || k.type === 'ads' || k.type === 'manifest');
     const hint = hasPop ? `<span class="pop-hint">details ▾</span>` : '';
     return `<div class="kpi ${k.cls||''}${hasPop ? ' has-pop' : ''}" data-kpi-type="${esc(k.type||'')}" data-kpi-idx="${i}">
       <div class="v" data-full="${esc([k.v,k.s].filter(Boolean).join(' · '))}">${renderKpiValue(k.v)}</div>
@@ -4240,6 +4370,7 @@ function renderHeader(){
         else if(type === 'tracks') html = renderTracksPopover();
         else if(type === 'vst') html = renderVstPopover();
         else if(type === 'ads') html = renderAdsPopover();
+        else if(type === 'manifest') html = renderManifestPopover();
         if(html){
           activePopType = type;
           showKpiPop(kpiEl, html);
@@ -4262,6 +4393,7 @@ function renderHeader(){
           else if(type === 'tracks') html = renderTracksPopover();
           else if(type === 'vst') html = renderVstPopover();
           else if(type === 'ads') html = renderAdsPopover();
+          else if(type === 'manifest') html = renderManifestPopover();
           if(html){
             activePopType = type;
             popPinned = true;
