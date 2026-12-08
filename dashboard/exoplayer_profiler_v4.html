@@ -1244,6 +1244,21 @@ function updateTrackInfoPanel(quality){
   card.addEventListener('mouseenter',()=>{clearTimeout(popTimer);if(popPinned&&activePopType==='tracks')return;popPinned=false;showKpiPop(card,renderTracksPopover());attachPopHandlers('tracks');activePopType='tracks';});
   card.addEventListener('mouseleave',()=>{if(!popPinned)popTimer=setTimeout(closeKpiPop,350);});
 }
+/* ── Bridge requests: the bridge asks LAN browsers for a read token (EXOPROFILER_READ_TOKEN).
+   The token is kept in this browser only. Loopback never asks. ── */
+const READ_TOKEN_KEY='exoProfilerReadToken';
+function readToken(){try{return localStorage.getItem(READ_TOKEN_KEY)||'';}catch(e){return '';}}
+async function apiFetch(url,opts){
+  const base=Object.assign({},opts||{});
+  const send=()=>{const h=Object.assign({},base.headers||{});const t=readToken();if(t)h.Authorization='Bearer '+t;return fetch(url,Object.assign({},base,{headers:h}));};
+  let resp=await send();
+  if(resp.status===401){
+    const t=window.prompt('This bridge is reachable on your network. Enter its read token to view sessions:','');
+    if(t&&t.trim()){try{localStorage.setItem(READ_TOKEN_KEY,t.trim());}catch(e){}resp=await send();}
+  }
+  return resp;
+}
+
 /* ── Fetch more info: init segment → /api/ffprobe → track fields ── */
 function probeSessionId(){return (S.raw&&((S.raw.session&&S.raw.session.id)||S.raw.sessionId))||null;}
 function probeState(tt,key){return (S.probed&&S.probed[tt+'|'+key])||null;}
@@ -1339,7 +1354,7 @@ async function fetchTrackInfo(tt,key,chunkId){
   S.probed[pk]={status:'loading',chunkId};
   refreshTracksPop();
   try{
-    const resp=await fetch('/api/ffprobe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:sid,chunkIds:[Number(chunkId)]})});
+    const resp=await apiFetch('/api/ffprobe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:sid,chunkIds:[Number(chunkId)]})});
     const body=await resp.json().catch(()=>null);
     if(!body)throw new Error('Needs the live bridge. Open this dashboard from the bridge (port 9091).');
     if(body.status!=='ok')throw new Error(body.message||('HTTP '+resp.status));
@@ -1418,6 +1433,48 @@ function sessionLiveness(){
   return {live:heur,source:'inferred',label:heur?'live':'VOD',note:'no content manifest refresh — inferred from the session id'};
 }
 
+/* Fetch & validate one manifest (F9). The bridge fetches only a manifest URL this session recorded,
+   chosen by index, and compares its declared values with the captured ones. */
+function manifestCheckHtml(i){
+  const r=(S.manifestCheck||{})[i];
+  if(!r)return '';
+  if(r.status==='loading')return `<div class="row">Fetching and checking the manifest…</div>`;
+  if(r.status==='error')return `<div class="row warn">${esc(r.msg)}</div>`;
+  const rep=r.report;
+  if(rep.error)return `<div class="row warn">${esc(rep.error)}</div>`;
+  const d=rep.declared||{};
+  const facts=[d.kind, d.isLive?'live':'VOD', d.minimumUpdatePeriodMs!=null?'update every '+fmtDur(d.minimumUpdatePeriodMs):null,
+    d.timeShiftBufferDepthMs!=null?'DVR '+fmtDur(d.timeShiftBufferDepthMs):null, d.periodCount!=null?d.periodCount+' period'+(d.periodCount===1?'':'s'):null]
+    .filter(Boolean).join(' · ');
+  const rows=(rep.checks||[]).map(c=>`<div class="kpi-pop-row"><span class="st">${esc(c.status)}</span><span>${esc(c.check)}</span><span>declared ${esc(String(c.declared??'—'))}</span><span>captured ${esc(String(c.captured??'—'))}</span></div>`).join('');
+  return `<div class="kpi-pop-subhead">Manifest check · HTTP ${esc(String(rep.httpStatus))} · ${esc(String(rep.bytes||0))} bytes</div>
+    <div class="kpi-pop-row"><span>${esc(facts)}</span></div>${rows}`;
+}
+
+async function runManifestCheck(i){
+  S.manifestCheck=S.manifestCheck||{};
+  const sid=probeSessionId();
+  if(!sid){S.manifestCheck[i]={status:'error',msg:'Session id unknown. Open this session from the bridge dashboard.'};return refreshManifestPopover();}
+  if(S.manifestCheck[i]&&S.manifestCheck[i].status==='loading')return;
+  S.manifestCheck[i]={status:'loading'};
+  refreshManifestPopover();
+  try{
+    const resp=await apiFetch('/api/manifest-check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:sid,manifestIndex:i})});
+    const data=await resp.json().catch(()=>({}));
+    if(!resp.ok||data.status!=='ok'){S.manifestCheck[i]={status:'error',msg:data.message||('HTTP '+resp.status)};}
+    else{S.manifestCheck[i]={status:'ok',report:data};}
+  }catch(err){
+    S.manifestCheck[i]={status:'error',msg:'Bridge not reachable: '+(err&&err.message||err)};
+  }
+  refreshManifestPopover();
+}
+function refreshManifestPopover(){
+  if(activePopType==='manifest'&&kpiPopEl&&kpiPopEl.style.display==='flex'){
+    kpiPopEl.innerHTML=renderManifestPopover();
+    attachPopHandlers('manifest');
+  }
+}
+
 function renderManifestPopover(){
   const f=manifestFacts();
   if(!f.refreshes.length&&!f.manifests.length)return '';
@@ -1446,13 +1503,15 @@ function renderManifestPopover(){
     return `<div class="kpi-pop-row">${bits.map(b=>`<span>${b}</span>`).join('')}</div>`;
   }).join('');
 
-  const manifestRows=f.manifests.map(m=>{
+  const manifestRows=f.manifests.map((m,i)=>{
     const type=/\.m3u8/i.test(m.url)?'HLS':/\.mpd/i.test(m.url)?'DASH':'—';
     return `<div class="kpi-pop-row">
       <span class="st">${esc(type)}</span>
       <span>${esc(fmtDur(m.first-t0))}</span>
       <span>${m.count} request${m.count===1?'':'s'}</span>
       <span class="kpi-pop-tagurl">${esc(m.url)}</span>
+      <button class="ad-check-btn manifest-check-btn" data-manifest-index="${i}" ${(S.manifestCheck&&S.manifestCheck[i]&&S.manifestCheck[i].status==='loading')?'disabled':''}>Fetch &amp; validate</button>
+      ${manifestCheckHtml(i)}
     </div>`;
   }).join('');
 
@@ -4979,7 +5038,10 @@ function renderVstPopover(){
 
 function attachPopHandlers(type){
   if(!kpiPopEl) return;
-  kpiPopEl.querySelectorAll('.ad-check-btn:not(.ad-fetch-btn)').forEach(btn=>{
+  kpiPopEl.querySelectorAll('.manifest-check-btn').forEach(btn=>{
+    btn.onclick=ev=>{ev.stopPropagation();popPinned=true;runManifestCheck(+btn.dataset.manifestIndex);};
+  });
+  kpiPopEl.querySelectorAll('.ad-check-btn:not(.ad-fetch-btn):not(.manifest-check-btn)').forEach(btn=>{
     btn.onclick=ev=>{ev.stopPropagation();popPinned=true;runAdCheck(btn.dataset.hash,btn.dataset.mode==='vast');};
   });
   kpiPopEl.querySelectorAll('details.kpi-pop-group').forEach(d=>{
@@ -5911,7 +5973,7 @@ async function postAdCheck(key,payload){
   S.adCheck[key]={status:'loading'};
   refreshCheckViews();
   try{
-    const resp=await fetch('/api/ad-check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:sid,...payload})});
+    const resp=await apiFetch('/api/ad-check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:sid,...payload})});
     const body=await resp.json().catch(()=>null);
     if(!body)throw new Error('Needs the live bridge. Open this dashboard from the bridge (port 9091).');
     if(body.status!=='ok')throw new Error(body.message||('HTTP '+resp.status));
@@ -5998,7 +6060,7 @@ function saveSessionProfiler(){
 
   // Persist to server disk
   try{
-    fetch('/save-session', {
+    apiFetch('/save-session', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(data)
@@ -6016,7 +6078,7 @@ function autoSaveProfilerSession(reason='auto'){
     if(!data.session.id) {
       data.session.id = 'auto_' + new Date().toISOString().replace(/[:.]/g,'-');
     }
-    fetch('/save-session', {
+    apiFetch('/save-session', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(data)
@@ -6386,7 +6448,7 @@ try{
     let target=null;
     try{const u=new URL(rawFile,location.href);if(u.origin===location.origin&&u.pathname.startsWith('/uploads/'))target=u.pathname+u.search}catch(e){}
     if(!target){showFileError(rawFile,'only session files under /uploads/ on this bridge can be opened from a link');}
-    else fetch(target).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}).then(data=>{bootstrap(data);maybeAutoLive();}).catch(err=>{console.error('Failed to load ?file=:',err);showFileError(rawFile,String(err&&err.message||err));});
+    else apiFetch(target).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}).then(data=>{bootstrap(data);maybeAutoLive();}).catch(err=>{console.error('Failed to load ?file=:',err);showFileError(rawFile,String(err&&err.message||err));});
   }else if(params.get('live')==='1'){
     ensureLiveSession();
     setLive(true);
