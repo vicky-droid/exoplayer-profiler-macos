@@ -30,6 +30,7 @@ const html = fs.readFileSync(HTML, 'utf8');
 const source = [
   extractFunction(html, 'manifestFacts'),
   extractFunction(html, 'sessionLiveness'),
+  extractFunction(html, 'manifestCheckHtml'),
   extractFunction(html, 'renderManifestPopover'),
 ].join('\n');
 
@@ -40,7 +41,7 @@ const fmtDur = (ms) => (ms == null ? '—' : `${Math.round(ms)} ms`);
 
 let S = null;
 const scope = new Function('S', 'esc', 'fmtDur',
-  `${source}\nreturn {manifestFacts, sessionLiveness, renderManifestPopover};`);
+  `${source}\nreturn {manifestFacts, sessionLiveness, renderManifestPopover, manifestCheckHtml};`);
 /* The extracted functions close over S, so the scope is built per test state. */
 function makeApi(state) {
   return scope(state, esc, fmtDur);
@@ -167,6 +168,26 @@ const api = makeApi(stateFromSession({
   check('with no refresh the state is inferred',
     live.source === 'inferred' && live.live === true, JSON.stringify(live));
   check('the inferred case is explained', live.note.includes('inferred'));
+}
+
+/* Manifest check result view (F9): the report from /api/manifest-check is rendered next to its row. */
+{
+  const report = {
+    httpStatus: 200, bytes: 512,
+    declared: { kind: 'DASH', isLive: true, minimumUpdatePeriodMs: 2000, timeShiftBufferDepthMs: 30000, periodCount: 2 },
+    checks: [
+      { check: 'isLive', declared: true, captured: false, status: 'mismatch' },
+      { check: 'periodCount', declared: 2, captured: 2, status: 'match' },
+    ],
+  };
+  const api2 = makeApi({ manifestCheck: { 0: { status: 'ok', report } } });
+  const out = api2.manifestCheckHtml(0);
+  check('a finished check shows its HTTP status', out.includes('HTTP 200'));
+  check('a mismatch is shown with its status', out.includes('mismatch') && out.includes('isLive'));
+  check('no result yet shows nothing', makeApi({}).manifestCheckHtml(0) === '');
+  const err = makeApi({ manifestCheck: { 0: { status: 'ok', report: { error: 'Not a DASH MPD or HLS playlist.' } } } })
+    .manifestCheckHtml(0);
+  check('a bridge-side error is shown', err.includes('Not a DASH MPD'));
 }
 
 console.log(failures ? `\n${failures} failure(s)` : '\nall checks passed');

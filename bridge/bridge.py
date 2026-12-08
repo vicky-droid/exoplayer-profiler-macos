@@ -31,7 +31,7 @@ from bridge.schema import (
     normalise_event,
     validate_session_document,
 )
-from bridge import adcheck, analysis, chunks, ffprobe
+from bridge import adcheck, analysis, chunks, ffprobe, manifestcheck
 
 DEFAULT_TAGS = ["PlaybackProfiler", "ExoPlayer"]
 DEFAULT_TAG = "PlaybackProfiler"
@@ -650,6 +650,30 @@ def _upload_token_ok(headers, environ=None, peer=None):
     return hmac.compare_digest(provided.encode("utf-8"), expected.encode("utf-8"))
 
 
+# Paths that expose or act on session data. Loopback callers are always trusted; a LAN peer needs
+# the read token (see _read_access_ok). Static dashboard files and /version stay open.
+DATA_PATH_PREFIXES = ("/api/", "/uploads/", "/uploaded-files", "/select-device", "/save-session")
+
+
+def _is_data_path(path):
+    return path.startswith(DATA_PATH_PREFIXES)
+
+
+def _read_access_ok(headers, environ=None, peer=None):
+    """Access to session data. The bridge itself is loopback-only unless LAN mode is on, so a
+    remote peer only reaches it in LAN mode. It then needs EXOPROFILER_READ_TOKEN as a Bearer
+    token. With no read token set, remote peers get no data at all."""
+    if _is_loopback_peer(peer):
+        return True
+    env = os.environ if environ is None else environ
+    expected = env.get("EXOPROFILER_READ_TOKEN")
+    if not expected:
+        return False
+    auth = headers.get("Authorization", "") or ""
+    provided = auth[len("Bearer "):] if auth.startswith("Bearer ") else ""
+    return hmac.compare_digest(provided.encode("utf-8"), expected.encode("utf-8"))
+
+
 def _is_profiler_session(data):
     """A profiler upload must be a JSON object that identifies a session: a session id
     (`session.id` or top-level `id`) or an `events` list. Anything else is rejected."""
@@ -695,6 +719,13 @@ class UploadHandler(BaseHTTPRequestHandler):
         self._discard_request_body()
         self._send_json({"status": "error", "message": "Unauthorized"}, status=401)
 
+    def _refuse_remote_data(self, path):
+        """Send 401 and return True when a remote peer asks for session data without the read token."""
+        if not _is_data_path(path) or _read_access_ok(self.headers, peer=self.client_address):
+            return False
+        self._send_json({"status": "error", "message": "Read token required for remote access."}, status=401)
+        return True
+
     def do_OPTIONS(self):
         self.send_response(200)
         self._set_cors_headers()
@@ -704,11 +735,16 @@ class UploadHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = self.path.split("?", 1)[0]
+        if self._refuse_remote_data(path):
+            return
         if path == "/api/ffprobe":
             self._handle_ffprobe()
             return
         if path == "/api/ad-check":
             self._handle_ad_check()
+            return
+        if path == "/api/manifest-check":
+            self._handle_manifest_check()
             return
         if path.startswith("/api/v3/sessions/") and path.endswith("/analysis"):
             self._handle_session_api(path, method="POST")
@@ -897,6 +933,34 @@ class UploadHandler(BaseHTTPRequestHandler):
             return
         self._send_json({"status": "ok", "results": results})
 
+    def _handle_manifest_check(self):
+        """Fetch and validate one manifest the session requested, chosen by index (see manifestcheck)."""
+        bridge = getattr(self.server, "bridge", None)
+        try:
+            body = self._read_json_body()
+        except (ValueError, json.JSONDecodeError) as e:
+            self._send_json({"status": "error", "message": f"Invalid request: {e}"}, status=400)
+            return
+        if not isinstance(body, dict):
+            self._send_json({"status": "error", "message": "Invalid request: a JSON object is required."}, status=400)
+            return
+        session_id = body.get("sessionId")
+        if not isinstance(session_id, str) or not session_id:
+            self._send_json({"status": "error", "message": "Session not found"}, status=404)
+            return
+        events, _redacted, found = find_session_events(bridge, session_id)
+        if not found:
+            self._send_json({"status": "error", "message": "Session not found"}, status=404)
+            return
+        try:
+            result = manifestcheck.run_manifest_check(
+                events, body.get("manifestIndex"), opener=adcheck.build_opener(),
+            )
+        except ffprobe.ProbeError as e:
+            self._send_json({"status": "error", "message": str(e)}, status=400)
+            return
+        self._send_json({"status": "ok", **result})
+
     def _handle_ad_check(self):
         # The ad tag is named by uriHash and read from the session. A URL in the body is ignored (plan 16).
         bridge = getattr(self.server, "bridge", None)
@@ -935,6 +999,8 @@ class UploadHandler(BaseHTTPRequestHandler):
 
     def do_DELETE(self):
         path = self.path.split("?", 1)[0]
+        if self._refuse_remote_data(path):
+            return
         if path == "/api/v3/sessions" or path.startswith("/api/v3/sessions/"):
             # Discard a live session by ID. Its events are dropped, not saved: the session is marked
             # discarded so later batches on its socket are refused and its disconnect saves nothing.
@@ -1045,6 +1111,8 @@ class UploadHandler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split("?", 1)[0]
+        if self._refuse_remote_data(path):
+            return
         if path in ("/favicon.ico", "/favicon.png"):
             self._serve_asset("favicon.png", "image/png")
             return
