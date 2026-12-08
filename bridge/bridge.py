@@ -270,10 +270,28 @@ def _find_adb():
     print("[ADB] _find_adb: adb not found anywhere")
     return None
 
-UPLOAD_DIR = os.environ.get("EXOPROFILER_UPLOAD_DIR") or os.path.join(
+def _default_upload_dir():
+    """Where uploaded session files live.
+
+    `~/Library/Application Support` is the default: it is readable by a launchd
+    agent, while `~/Documents` is protected by macOS privacy controls and raises
+    PermissionError for anything started by launchd. The legacy `~/Documents`
+    location is still read as a fallback.
+    """
+    return os.path.join(
+        os.path.expanduser("~"), "Library", "Application Support", "ExoProfiler", "uploads"
+    )
+
+
+LEGACY_UPLOAD_DIR = os.path.join(
     os.path.expanduser("~"), "Documents", "ExoProfiler", "uploads"
 )
-os.makedirs(UPLOAD_DIR, exist_ok=True)
+UPLOAD_DIR = os.environ.get("EXOPROFILER_UPLOAD_DIR") or _default_upload_dir()
+try:
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
+except OSError:
+    UPLOAD_DIR = LEGACY_UPLOAD_DIR
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 def _migrate_old_uploads():
     try:
@@ -497,16 +515,22 @@ def atomic_write_json(filepath, data):
         raise
 
 def resolve_lan_policy(allow_lan, env):
-    """LAN mode is only honoured when both ingest tokens are set (plan V2).
+    """LAN mode is only honoured when EXOPROFILER_ALLOW_LAN is set (plan V2).
 
-    Returns (allow_lan, warning). Without both tokens the bridge stays on localhost.
+    With both ingest tokens set, remote clients may upload and ingest. Without
+    them the bridge still binds every interface so the dashboard can be opened
+    from another machine, but ingest is refused for any peer that is not this
+    machine — a remote client can read, it cannot write.
+
+    Returns (allow_lan, warning).
     """
     if not allow_lan:
         return False, None
     if env.get("EXOPROFILER_UPLOAD_TOKEN") and env.get("EXOPROFILER_LIVE_TOKEN"):
         return True, None
-    return False, ("LAN mode needs both EXOPROFILER_UPLOAD_TOKEN and EXOPROFILER_LIVE_TOKEN; "
-                   "staying on localhost.")
+    return True, ("LAN mode without ingest tokens: remote clients can view the dashboard "
+                  "but cannot upload or ingest; set EXOPROFILER_UPLOAD_TOKEN and "
+                  "EXOPROFILER_LIVE_TOKEN to enable remote ingest.")
 
 
 def _safe_session_filename(session_id):
@@ -595,13 +619,32 @@ def _resolve_upload_path(name):
     return None
 
 
-def _upload_token_ok(headers, environ=None):
+def _is_loopback_peer(peer):
+    """True when the peer is this machine (or is unknown).
+
+    `peer` is the socket address of the client. `None` means "not known" and is
+    treated as trusted so that direct helper calls keep their old behaviour.
+    """
+    if not peer:
+        return True
+    host = peer[0] if isinstance(peer, (tuple, list)) else str(peer)
+    host = str(host).strip().strip("[]")
+    if host in ("", "localhost", "::1", "0:0:0:0:0:0:0:1"):
+        return True
+    return host.startswith("127.")
+
+
+def _upload_token_ok(headers, environ=None, peer=None):
     """Optional ingest auth. When EXOPROFILER_UPLOAD_TOKEN is set, every ingest request must
-    send `Authorization: Bearer <token>` (or the bare token). Unset means open, as before."""
+    send `Authorization: Bearer <token>` (or the bare token). Unset means open, as before.
+
+    When the bridge is exposed to the LAN without a token, only this machine may
+    ingest: a remote peer is refused so the open endpoint is never LAN-reachable.
+    """
     env = os.environ if environ is None else environ
     expected = env.get("EXOPROFILER_UPLOAD_TOKEN")
     if not expected:
-        return True
+        return _is_loopback_peer(peer)
     auth = headers.get("Authorization", "") or ""
     provided = auth[len("Bearer "):] if auth.startswith("Bearer ") else auth
     return hmac.compare_digest(provided.encode("utf-8"), expected.encode("utf-8"))
@@ -671,7 +714,7 @@ class UploadHandler(BaseHTTPRequestHandler):
             self._handle_session_api(path, method="POST")
             return
         if path == "/api/v3/sessions":
-            if not _upload_token_ok(self.headers):
+            if not _upload_token_ok(self.headers, peer=self.client_address):
                 self._reject_unauthorized()
                 return
             # The SDK's UploadSink posts a whole session here. It is stored as <sessionId>.json and only
@@ -718,7 +761,7 @@ class UploadHandler(BaseHTTPRequestHandler):
             self._send_json({"status": "ok", "filename": filename, "replaced": replaced}, status=201)
             return
         if path in ("/upload", "/save-session"):
-            if not _upload_token_ok(self.headers):
+            if not _upload_token_ok(self.headers, peer=self.client_address):
                 self._reject_unauthorized()
                 return
             try:
@@ -1140,7 +1183,7 @@ class ExoBridge:
         self.pending_chunks = {}
         self.live_sessions = LiveSessionManager()
         self.start_time = time.time()
-        self.target_device = None
+        self.target_device = os.environ.get("EXOPROFILER_DEVICE") or None
         self.logcat_proc = None
         self.scan_uploaded_files()
 
@@ -1155,20 +1198,30 @@ class ExoBridge:
                 pass
 
     def setup_adb_reverse(self, device_id=None):
+        """Point every attached device's localhost at this bridge.
+
+        Whichever emulator or phone the user picks then reaches the dashboard
+        and the upload endpoint without changing its configuration.
+        """
         adb = _find_adb()
         if not adb:
             return
         target = device_id or self.target_device
-        cmd_base = [adb]
-        if target:
-            cmd_base += ["-s", target]
-        try:
-            import subprocess
-            subprocess.run(cmd_base + ["reverse", f"tcp:{self.port}", f"tcp:{self.port}"], capture_output=True, timeout=2)
-            subprocess.run(cmd_base + ["reverse", f"tcp:{self.port + 1}", f"tcp:{self.port + 1}"], capture_output=True, timeout=2)
-            print(f"🔄 Configured adb reverse for {target or 'default device'}")
-        except Exception as e:
-            print(f"⚠ adb reverse warning: {e}")
+        targets = []
+        for d in get_adb_devices()[0]:
+            if d.get("state") == "device" and d["id"] not in targets:
+                targets.append(d["id"])
+        if target and target not in targets:
+            targets.insert(0, target)
+        for dev in targets:
+            cmd_base = [adb, "-s", dev]
+            try:
+                import subprocess
+                subprocess.run(cmd_base + ["reverse", f"tcp:{self.port}", f"tcp:{self.port}"], capture_output=True, timeout=2)
+                subprocess.run(cmd_base + ["reverse", f"tcp:{self.port + 1}", f"tcp:{self.port + 1}"], capture_output=True, timeout=2)
+                print(f"🔄 Configured adb reverse for {dev}")
+            except Exception as e:
+                print(f"⚠ adb reverse warning ({dev}): {e}")
 
     async def register(self, websocket):
         self.clients.add(websocket)
@@ -1407,7 +1460,10 @@ class ExoBridge:
         if target:
             self.target_device = target
             cmd += ["-s", target]
-        cmd += ["logcat", "-s"] + [f"{t}:*" for t in self.tags]
+        # An empty tag list means "everything": `adb logcat -s :*` is an invalid
+        # filter expression and exits immediately, so fall back to *:V.
+        specs = [f"{t}:*" for t in self.tags if str(t).strip()]
+        cmd += ["logcat", "-s"] + (specs or ["*:V"])
         return cmd
 
     async def tail_adb(self):
@@ -1551,6 +1607,12 @@ class ExoBridge:
                             await websocket.send(json.dumps({"type": "error", "code": "unauthorized"}))
                             await websocket.close()
                             return
+                        if not expected_token and not _is_loopback_peer(websocket.remote_address):
+                            # LAN mode without a live token: remote peers may read the
+                            # dashboard but may not push events into it.
+                            await websocket.send(json.dumps({"type": "error", "code": "unauthorized"}))
+                            await websocket.close()
+                            return
 
                         if session is not None:
                             # One session per socket: a second hello would mix two sessions' events.
@@ -1661,12 +1723,19 @@ class ExoBridge:
 
     def scan_uploaded_files(self):
         files = set()
-        dirs = [UPLOAD_DIR, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "uploads")]
+        dirs = [UPLOAD_DIR,
+                os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "uploads"),
+                LEGACY_UPLOAD_DIR]
         for d in dirs:
-            if os.path.isdir(d):
+            try:
+                if not os.path.isdir(d):
+                    continue
                 for f in os.listdir(d):
                     if f.endswith(".json"):
                         files.add(f)
+            except OSError:
+                # macOS privacy controls can block ~/Documents for a launchd agent.
+                continue
         self.uploaded_files = files
 
 def get_adb_devices():
