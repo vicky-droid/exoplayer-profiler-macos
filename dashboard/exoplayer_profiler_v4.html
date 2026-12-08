@@ -1380,9 +1380,10 @@ document.addEventListener('click',e=>{
    the parsed manifest's liveness, type, DVR window, declared update cadence and
    DVR depth, plus the period count. The manifest loads carry the URLs the
    session actually fetched. Nothing here needs the network. */
-function manifestFacts(){
+/* evsIn / loadsIn let computeKpis pass the session before S is assigned (the Manifest card needs them). */
+function manifestFacts(evsIn,loadsIn){
   const refreshes=[];
-  for(const e of S.events){
+  for(const e of (evsIn||S.events||[])){
     const c=String(e.cat||e.category||'').toUpperCase();
     if(e.event!=='Refresh'&&!(c==='MANIFEST'&&e.event==='Refresh'))continue;
     const d=e.details||{};
@@ -1406,7 +1407,7 @@ function manifestFacts(){
   }
   /* manifests actually requested, grouped by URL */
   const byUrl=new Map();
-  for(const l of (S.loads||[])){
+  for(const l of (loadsIn||S.loads||[])){
     if(l.dataType!=='manifest'||!l.uri)continue;
     const key=l.uri;
     if(!byUrl.has(key))byUrl.set(key,{url:key,count:0,first:l.start,last:l.end,dur:0});
@@ -1422,14 +1423,15 @@ function manifestFacts(){
    parsed manifest is authoritative; a content refresh without one was emitted
    before the manifest was parsed, so it is marked unparsed; with no content
    refresh at all the session-id heuristics are used and the answer is inferred. */
-function sessionLiveness(){
-  const f=manifestFacts();
+function sessionLiveness(factsIn,evsIn,rawIn){
+  const f=factsIn||manifestFacts(evsIn);
   const content=f.refreshes.filter(r=>r.kind==='CONTENT');
   const parsed=content.find(r=>r.manifestType);
   if(parsed)return {live:parsed.isLive,source:'captured',label:parsed.isLive?'live':'VOD',note:'from the content manifest refresh'};
   if(content.length)return {live:content[0].isLive,source:'unparsed',label:content[0].isLive?'live':'VOD',note:'the content refresh fired before the manifest was parsed'};
-  const id=(S.raw?.session?.id||'');
-  const heur=id.startsWith('live-')||(S.raw?.session?.packageName==='live-adb');
+  const rawSession=(rawIn||S.raw||{}).session||{};
+  const id=(rawSession.id||'');
+  const heur=id.startsWith('live-')||rawSession.packageName==='live-adb';
   return {live:heur,source:'inferred',label:heur?'live':'VOD',note:'no content manifest refresh — inferred from the session id'};
 }
 
@@ -3286,9 +3288,9 @@ function computeKpis(ctx){
 
   // Manifest card: the manifest facts the library captured (liveness, type, DVR window,
   // declared update cadence, period count) and the manifests the session requested.
-  const mFacts=manifestFacts();
+  const mFacts=manifestFacts(evs,loads);
   if(mFacts.refreshes.length||mFacts.manifests.length){
-    const mLive=sessionLiveness();
+    const mLive=sessionLiveness(mFacts,evs,ctx.raw);
     const contentRefresh=mFacts.refreshes.find(r=>r.kind==='CONTENT');
     const mType=contentRefresh?.manifestType||mFacts.refreshes.find(r=>r.manifestType)?.manifestType||'';
     const mParts=[];
