@@ -307,6 +307,14 @@ button.danger{color:#f08091}
 .kpi-pop-row .st{min-width:60px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;font-size:.62rem}
 .kpi-pop-row.played .st{color:#6cdda7}
 .kpi-pop-row.skipped .st,.kpi-pop-row.afc .st{color:#e76624}
+
+/* Manifest check detail rows: declared vs captured, one field per line. */
+.manifest-detail{display:flex;gap:12px;align-items:baseline;padding:3px 0;border-bottom:1px solid rgba(255,255,255,.04);font-size:.7rem;}
+.manifest-detail .declared{min-width:110px;color:#9bb0c4;font-family:ui-monospace,monospace;font-size:.66rem;}
+.manifest-detail .captured{min-width:110px;color:#7ee787;font-family:ui-monospace,monospace;font-size:.66rem;}
+.manifest-detail .status{min-width:70px;text-align:right;font-weight:700;font-size:.62rem;text-transform:uppercase;color:#7ee787;}
+.manifest-detail .status.warn{color:#ffa198;}
+.manifest-detail .status.amber{color:#e3b341;}
 .kpi-pop-body{
   padding:12px 16px;overflow-y:auto;display:flex;flex-direction:column;gap:12px;max-height:380px;
 }
@@ -1437,6 +1445,21 @@ function sessionLiveness(factsIn,evsIn,rawIn){
 
 /* Fetch & validate one manifest (F9). The bridge fetches only a manifest URL this session recorded,
    chosen by index, and compares its declared values with the captured ones. */
+function fmtPeriod(n){return n!=null?n+' period'+(n===1?'':'s'):'—';}
+
+/* Render one manifest-detail row: label + declared + captured + status. */
+function manifestDetailRow(label, declared, captured, status){
+  const cls=(status==='mismatch'?'warn':(status==='not captured'?'amber':''));
+  return `<div class="kpi-pop-row manifest-detail">
+    <span class="st">${esc(label)}</span>
+    <span class="declared">${esc(String(declared??'—'))}</span>
+    <span class="captured">${esc(String(captured??'—'))}</span>
+    <span class="status ${cls}">${esc(status)}</span>
+  </div>`;
+}
+
+/* Full multi-line manifest check report. Shows every field the manifest declares,
+   what the profiler captured, and whether they match — not compressed into one line. */
 function manifestCheckHtml(i){
   const r=(S.manifestCheck||{})[i];
   if(!r)return '';
@@ -1445,12 +1468,39 @@ function manifestCheckHtml(i){
   const rep=r.report;
   if(rep.error)return `<div class="row warn">${esc(rep.error)}</div>`;
   const d=rep.declared||{};
-  const facts=[d.kind, d.isLive?'live':'VOD', d.minimumUpdatePeriodMs!=null?'update every '+fmtDur(d.minimumUpdatePeriodMs):null,
-    d.timeShiftBufferDepthMs!=null?'DVR '+fmtDur(d.timeShiftBufferDepthMs):null, d.periodCount!=null?d.periodCount+' period'+(d.periodCount===1?'':'s'):null]
-    .filter(Boolean).join(' · ');
-  const rows=(rep.checks||[]).map(c=>`<div class="kpi-pop-row"><span class="st">${esc(c.status)}</span><span>${esc(c.check)}</span><span>declared ${esc(String(c.declared??'—'))}</span><span>captured ${esc(String(c.captured??'—'))}</span></div>`).join('');
+  const c=rep.captured||{};
+  const isDash=d.kind==='DASH';
+  const isHls=d.kind==='HLS';
+
+  /* Declared facts: what the actual manifest file says. */
+  const declaredRows=[];
+  if(isDash){
+    declaredRows.push(manifestDetailRow('Kind', d.kind, c.manifestType, d.kind===c.manifestType?'match':'mismatch'));
+    declaredRows.push(manifestDetailRow('Type', d.type, '—', '—'));
+    declaredRows.push(manifestDetailRow('Live / VOD', d.isLive?'live':'VOD', c.isLive===true?'live':'VOD', d.isLive===c.isLive?'match':'mismatch'));
+    declaredRows.push(manifestDetailRow('Min update period', d.minimumUpdatePeriodMs!=null?fmtDur(d.minimumUpdatePeriodMs):'—', c.minimumUpdatePeriodMs!=null?fmtDur(c.minimumUpdatePeriodMs):'—', d.minimumUpdatePeriodMs===c.minimumUpdatePeriodMs?'match':'mismatch'));
+    declaredRows.push(manifestDetailRow('DVR depth', d.timeShiftBufferDepthMs!=null?fmtDur(d.timeShiftBufferDepthMs):'—', c.timeShiftBufferDepthMs!=null?fmtDur(c.timeShiftBufferDepthMs):'—', d.timeShiftBufferDepthMs===c.timeShiftBufferDepthMs?'match':'mismatch'));
+    declaredRows.push(manifestDetailRow('Presentation duration', d.mediaPresentationDurationMs!=null?fmtDur(d.mediaPresentationDurationMs):'—', c.mediaPresentationDurationMs!=null?fmtDur(c.mediaPresentationDurationMs):'—', d.mediaPresentationDurationMs===c.mediaPresentationDurationMs?'match':'mismatch'));
+    declaredRows.push(manifestDetailRow('Period count', fmtPeriod(d.periodCount), fmtPeriod(c.periodCount), d.periodCount===c.periodCount?'match':'mismatch'));
+  } else if(isHls){
+    declaredRows.push(manifestDetailRow('Kind', d.kind, c.manifestType, d.kind===c.manifestType?'match':'mismatch'));
+    declaredRows.push(manifestDetailRow('Playlist', d.isMaster?'master':'media', '—', '—'));
+    declaredRows.push(manifestDetailRow('Playlist type', d.playlistType||'—', '—', '—'));
+    declaredRows.push(manifestDetailRow('Target duration', d.targetDurationS!=null?d.targetDurationS+' s':'—', '—', '—'));
+    declaredRows.push(manifestDetailRow('Segments', d.segments!=null?d.segments:'—', '—', '—'));
+    declaredRows.push(manifestDetailRow('Ended', d.ended?'yes':'no', '—', '—'));
+    declaredRows.push(manifestDetailRow('Live / VOD', d.isLive?'live':'VOD', c.isLive===true?'live':'VOD', d.isLive===c.isLive?'match':'mismatch'));
+  } else {
+    declaredRows.push(`<div class="kpi-pop-row"><span class="st">Kind</span><span class="warn">${esc(String(d.kind??'unknown'))}</span></div>`);
+  }
+
+  /* Comparison rows: declared vs captured with status. */
+  const checkRows=(rep.checks||[]).map(ch=>manifestDetailRow(ch.check, ch.declared, ch.captured, ch.status));
+
   return `<div class="kpi-pop-subhead">Manifest check · HTTP ${esc(String(rep.httpStatus))} · ${esc(String(rep.bytes||0))} bytes</div>
-    <div class="kpi-pop-row"><span>${esc(facts)}</span></div>${rows}`;
+    <div class="kpi-pop-row"><span class="st">Source</span><span class="kpi-pop-tagurl">${esc(rep.url||'—')}</span></div>
+    <div class="kpi-pop-subhead">Declared by the manifest</div>${declaredRows.join('')}
+    <div class="kpi-pop-subhead">Declared vs captured</div>${checkRows.join('')}`;
 }
 
 async function runManifestCheck(i){

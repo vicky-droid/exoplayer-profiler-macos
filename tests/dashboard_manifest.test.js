@@ -32,6 +32,8 @@ const source = [
   extractFunction(html, 'sessionLiveness'),
   extractFunction(html, 'manifestCheckHtml'),
   extractFunction(html, 'renderManifestPopover'),
+  extractFunction(html, 'manifestDetailRow'),
+  extractFunction(html, 'fmtPeriod'),
 ].join('\n');
 
 /* Minimal stubs for the helpers the extracted code uses. */
