@@ -2938,11 +2938,25 @@ function computeVRungs(vq, full){
       prev = st;
     }
   }
-  for (let i = 0; i < rungs.length; i++) {
-    rungs[i].end = rungs[i+1]?.t || full || (rungs[i].t + 1000);
-    rungs[i].dur = Math.max(0, rungs[i].end - rungs[i].t);
+  /* Merge consecutive rungs that share the same height (same resolution) so the
+     dropped-frames-per-rung table shows each quality level once, not once per
+     bitrate variant (e.g. 720p@2500 and 720p@1800 collapse into one 720p row). */
+  const merged = [];
+  for (const r of rungs) {
+    const last = merged[merged.length - 1];
+    if (last && last.h != null && r.h != null && last.h === r.h) {
+      /* same resolution — extend the previous rung's span; end/dur recalculated below */
+      last._mergedEnd = r.t;
+    } else {
+      merged.push({...r});
+    }
   }
-  return rungs;
+  for (let i = 0; i < merged.length; i++) {
+    const next = merged[i+1];
+    merged[i].end = next?.t || full || (merged[i].t + 1000);
+    merged[i].dur = Math.max(0, merged[i].end - merged[i].t);
+  }
+  return merged;
 }
 function computeVSwitches(rungs){
   const switches = [];
