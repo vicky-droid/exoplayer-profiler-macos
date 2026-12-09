@@ -650,8 +650,8 @@ def _upload_token_ok(headers, environ=None, peer=None):
     return hmac.compare_digest(provided.encode("utf-8"), expected.encode("utf-8"))
 
 
-# Paths that expose or act on session data. Loopback callers are always trusted; a LAN peer needs
-# the read token (see _read_access_ok). Static dashboard files and /version stay open.
+# Paths that expose or act on session data. All peers are trusted (loopback and LAN alike).
+# Static dashboard files and /version stay open.
 DATA_PATH_PREFIXES = ("/api/", "/uploads/", "/uploaded-files", "/select-device", "/save-session")
 
 
@@ -660,18 +660,8 @@ def _is_data_path(path):
 
 
 def _read_access_ok(headers, environ=None, peer=None):
-    """Access to session data. The bridge itself is loopback-only unless LAN mode is on, so a
-    remote peer only reaches it in LAN mode. It then needs EXOPROFILER_READ_TOKEN as a Bearer
-    token. With no read token set, remote peers get no data at all."""
-    if _is_loopback_peer(peer):
-        return True
-    env = os.environ if environ is None else environ
-    expected = env.get("EXOPROFILER_READ_TOKEN")
-    if not expected:
-        return False
-    auth = headers.get("Authorization", "") or ""
-    provided = auth[len("Bearer "):] if auth.startswith("Bearer ") else ""
-    return hmac.compare_digest(provided.encode("utf-8"), expected.encode("utf-8"))
+    """Access to session data. All peers are trusted — loopback and LAN alike."""
+    return True
 
 
 def _is_profiler_session(data):
