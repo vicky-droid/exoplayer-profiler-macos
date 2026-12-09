@@ -4906,17 +4906,31 @@ function renderQualityPopover(){
     html += `</div></div>`;
   }
 
-  // Dropped frames per rung: shows whether drops sit on one rung (decoder or device) rather than the network
+  // Dropped frames per quality: combines ALL blocks of the same resolution
+  // into one row, no matter where they appear in the session.
   if(rungs.length > 0){
     const dropEvs = S.events.filter(e => e.event === 'DroppedFrames');
-    html += `<div style="margin-top:10px">
-      <div style="font-size:0.65rem;font-weight:700;color:#8b949e;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px">Dropped frames per rung</div>
-      <table class="ql-table"><thead><tr><th>Rung</th><th>Time played</th><th>Dropped</th><th>Drops / s</th></tr></thead><tbody>`;
+    const byHeight = new Map();
     for(const r of rungs){
+      const h = r.h || 0;
+      if(!byHeight.has(h)){
+        byHeight.set(h, {h, dur:0, drops:0, kbps:0});
+      }
+      const entry = byHeight.get(h);
+      entry.dur += (r.dur || 0);
+      entry.kbps = r.kbps;
       const n = dropEvs.filter(e => e.rel >= r.t && e.rel < r.end).reduce((a, e) => a + (e.details?.count || 0), 0);
-      const secs = (r.dur || 0) / 1000;
-      const rate = secs > 0 ? n / secs : 0;
-      html += `<tr><td><b>${r.h ? r.h + 'p' : 'Video'}</b> <span style="font-size:0.62rem;color:#8b949e">${fmtKbpsInt(r.kbps)}</span></td><td>${fmtDur(r.dur)}</td><td>${n}</td><td style="color:${rate >= 1 ? '#ffa198' : '#7ee787'}">${rate.toFixed(2)}</td></tr>`;
+      entry.drops += n;
+    }
+    const heightRows = [...byHeight.values()].sort((a,b)=>a.h-b.h);
+    html += `<div style="margin-top:10px">
+      <div style="font-size:0.65rem;font-weight:700;color:#8b949e;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px">Dropped frames per quality</div>
+      <table class="ql-table"><thead><tr><th>Quality</th><th>Time played</th><th>Dropped</th><th>Drops / s</th></tr></thead><tbody>`;
+    for(const entry of heightRows){
+      const secs = entry.dur / 1000;
+      const rate = secs > 0 ? entry.drops / secs : 0;
+      const label = entry.h ? entry.h + 'p' : 'Video';
+      html += `<tr><td><b>${label}</b> <span style="font-size:0.62rem;color:#8b949e">${fmtKbpsInt(entry.kbps)}</span></td><td>${fmtDur(entry.dur)}</td><td>${entry.drops}</td><td style="color:${rate >= 1 ? '#ffa198' : '#7ee787'}">${rate.toFixed(2)}</td></tr>`;
     }
     html += `</tbody></table></div>`;
   }
