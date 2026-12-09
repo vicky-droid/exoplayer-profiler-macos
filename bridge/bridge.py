@@ -660,7 +660,12 @@ def _is_data_path(path):
 
 
 def _read_access_ok(headers, environ=None, peer=None):
-    """Access to session data. All peers are trusted — loopback and LAN alike."""
+    """Access to session data. All peers are trusted — loopback and LAN alike.
+
+    TODO (before release): restore the read-token gate. Remote peers must send EXOPROFILER_READ_TOKEN
+    as a Bearer token, and with no token set they get nothing. Removed temporarily for testing
+    (commit 92b4104); tests/test_read_access.py is marked to match.
+    """
     return True
 
 
