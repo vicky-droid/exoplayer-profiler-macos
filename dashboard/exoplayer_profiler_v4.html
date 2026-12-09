@@ -1431,15 +1431,42 @@ function manifestFacts(evsIn,loadsIn){
     const prev=refreshes.filter(x=>x.kind===r.kind&&x.rel<r.rel).pop();
     r.gapMs=prev?r.rel-prev.rel:null;
   }
-  /* manifests actually requested, grouped by URL */
+  /* manifests actually requested, grouped by URL.
+     Each manifest load is tagged with contentKind (CONTENT/AD) by matching it to
+     the most recent MANIFEST/Refresh event that came before it. Falls back to URL
+     pattern matching (Google IMA ad URLs contain dclk_video_ads/googlevideo). */
+  /* Build a timeline of contentKind from Refresh events. */
+  const refreshTimeline=[]; /* {rel, kind} sorted by rel */
+  for(const e of (evsIn||S.events||[])){
+    const c=String(e.cat||e.category||'').toUpperCase();
+    if(e.event!=='Refresh'&&!(c==='MANIFEST'&&e.event==='Refresh'))continue;
+    refreshTimeline.push({rel:e.rel,kind:String(e.contentKind||e.kind||'UNKNOWN').toUpperCase()});
+  }
+  refreshTimeline.sort((a,b)=>a.rel-b.rel);
+  function kindForLoad(rel,url){
+    /* Primary: URL pattern matching. Google IMA ad manifests come from
+       redirector.gvt1.com / googlevideo.com / dclk_video_ads. */
+    if(/dclk_video_ads|googlevideo\.com|redirector\.gvt1\.com/i.test(url))return 'AD';
+    if(/\.mpd/i.test(url))return 'CONTENT';
+    /* Fallback: most recent MANIFEST/Refresh event before this load. */
+    let best='UNKNOWN';
+    for(const rt of refreshTimeline){
+      if(rt.rel<=rel)best=rt.kind;
+      else break;
+    }
+    return best!=='UNKNOWN'?best:'CONTENT';
+  }
   const byUrl=new Map();
   for(const l of (loadsIn||S.loads||[])){
     if(l.dataType!=='manifest'||!l.uri)continue;
     const key=l.uri;
-    if(!byUrl.has(key))byUrl.set(key,{url:key,count:0,first:l.start,last:l.end,dur:0});
+    const contentKind=kindForLoad(l.start,l.uri);
+    if(!byUrl.has(key))byUrl.set(key,{url:key,count:0,first:l.start,last:l.end,dur:0,contentKind});
     const m=byUrl.get(key);
     m.count++;m.dur+=l.dur||0;
     m.first=Math.min(m.first,l.start);m.last=Math.max(m.last,l.end);
+    /* keep the most specific kind seen (AD overrides CONTENT if any load is ad). */
+    if(contentKind==='AD')m.contentKind='AD';
   }
   const manifests=[...byUrl.values()].sort((a,b)=>a.first-b.first);
   return {refreshes,manifests};
@@ -1593,12 +1620,15 @@ function renderManifestPopover(){
 
   const manifestRows=f.manifests.map((m,i)=>{
     const type=/\.m3u8/i.test(m.url)?'HLS':/\.mpd/i.test(m.url)?'DASH':'—';
+    const kindLabel=m.contentKind==='AD'?'ad':'content';
+    const kindColor=m.contentKind==='AD'?'#e3b341':'#7ee787';
     const checked=S.manifestCheck&&S.manifestCheck[i];
     return `<div class="manifest-row">
       <div class="manifest-row-head">
         <button class="ad-check-btn manifest-check-btn" data-manifest-index="${i}" ${(checked&&checked.status==='loading')?'disabled':''}>
           ${checked&&checked.status==='loading'?'Fetching…':'Fetch &amp; validate'}
         </button>
+        <span class="st" style="color:${kindColor}">${esc(kindLabel)}</span>
         <span class="st">${esc(type)}</span>
         <span>${esc(fmtDur(m.first-t0))}</span>
         <span>${m.count} request${m.count===1?'':'s'}</span>
