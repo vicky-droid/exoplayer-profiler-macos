@@ -293,7 +293,7 @@ button.danger{color:#f08091}
 
 .kpi-pop-row{display:flex;gap:12px;align-items:baseline;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.05);font-size:.72rem;white-space:nowrap}
 .kpi-pop-row span{white-space:nowrap}
-.kpi-pop-subhead{font-size:.66rem;text-transform:uppercase;letter-spacing:.06em;color:#8b949e;margin:12px 0 4px}
+.kpi-pop-subhead{font-size:.66rem;text-transform:uppercase;letter-spacing:.06em;color:#8b949e;margin:10px 0 4px;}
 .kpi-pop-tag{padding:6px 0;border-bottom:1px solid rgba(255,255,255,.05)}
 .kpi-pop-tagline{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;font-size:.72rem}
 .kpi-pop-tagline .st{font-weight:700;text-transform:uppercase;letter-spacing:.04em;font-size:.62rem;color:#8b949e}
@@ -334,7 +334,7 @@ button.danger{color:#f08091}
 .manifest-row-head .ad-check-btn{font-size:.66rem;padding:4px 8px;white-space:nowrap;}
 .manifest-row-url{word-break:break-all;font-family:ui-monospace,monospace;font-size:.64rem;color:#9bb0c4;margin-top:2px;}
 .kpi-pop-body{
-  padding:12px 16px;overflow-y:auto;display:flex;flex-direction:column;gap:12px;max-height:380px;
+  padding:10px 16px;overflow-y:auto;display:flex;flex-direction:column;gap:16px;max-height:380px;
 }
 .kpi-pop-chips{display:flex;gap:6px;flex-wrap:wrap}
 .kpi-pop-chip{
@@ -1498,8 +1498,18 @@ function manifestCheckHtml(i){
     declaredRows.push(manifestDetailRow('Live / VOD', d.isLive?'live':'VOD', c.isLive===true?'live':'VOD', d.isLive===c.isLive?'match':'mismatch'));
     declaredRows.push(manifestDetailRow('Min update period', d.minimumUpdatePeriodMs!=null?fmtDur(d.minimumUpdatePeriodMs):'—', c.minimumUpdatePeriodMs!=null?fmtDur(c.minimumUpdatePeriodMs):'—', d.minimumUpdatePeriodMs===c.minimumUpdatePeriodMs?'match':'mismatch'));
     declaredRows.push(manifestDetailRow('DVR depth', d.timeShiftBufferDepthMs!=null?fmtDur(d.timeShiftBufferDepthMs):'—', c.timeShiftBufferDepthMs!=null?fmtDur(c.timeShiftBufferDepthMs):'—', d.timeShiftBufferDepthMs===c.timeShiftBufferDepthMs?'match':'mismatch'));
+    declaredRows.push(manifestDetailRow('Segment duration', d.segmentDurationMs!=null?fmtDur(d.segmentDurationMs):'—', c.segmentDurationMs!=null?fmtDur(c.segmentDurationMs):'—', d.segmentDurationMs===c.segmentDurationMs?'match':'mismatch'));
     declaredRows.push(manifestDetailRow('Presentation duration', d.mediaPresentationDurationMs!=null?fmtDur(d.mediaPresentationDurationMs):'—', c.mediaPresentationDurationMs!=null?fmtDur(c.mediaPresentationDurationMs):'—', d.mediaPresentationDurationMs===c.mediaPresentationDurationMs?'match':'mismatch'));
+    declaredRows.push(manifestDetailRow('Segment start #', d.segmentStartNumber!=null?String(d.segmentStartNumber):'—', c.segmentStartNumber!=null?String(c.segmentStartNumber):'—', d.segmentStartNumber===c.segmentStartNumber?'match':'mismatch'));
+    declaredRows.push(manifestDetailRow('Min buffer time', d.minBufferTimeMs!=null?fmtDur(d.minBufferTimeMs):'—', c.minBufferTimeMs!=null?fmtDur(c.minBufferTimeMs):'—', d.minBufferTimeMs===c.minBufferTimeMs?'match':'mismatch'));
     declaredRows.push(manifestDetailRow('Period count', fmtPeriod(d.periodCount), fmtPeriod(c.periodCount), d.periodCount===c.periodCount?'match':'mismatch'));
+    declaredRows.push(manifestDetailRow('Suggested delay', d.suggestedPresentationDelayMs!=null?fmtDur(d.suggestedPresentationDelayMs):'—', c.suggestedPresentationDelayMs!=null?fmtDur(c.suggestedPresentationDelayMs):'—', d.suggestedPresentationDelayMs===c.suggestedPresentationDelayMs?'match':'mismatch'));
+    declaredRows.push(manifestDetailRow('Publish time', d.publishTime||'—', c.publishTime||'—', d.publishTime===c.publishTime?'match':'mismatch'));
+    declaredRows.push(manifestDetailRow('Availability start', d.availabilityStartTime||'—', c.availabilityStartTime||'—', d.availabilityStartTime===c.availabilityStartTime?'match':'mismatch'));
+    declaredRows.push(manifestDetailRow('Profiles', d.profiles||'—', c.profiles||'—', d.profiles===c.profiles?'match':'mismatch'));
+    if(d.drmKids&&d.drmKids.length){
+      declaredRows.push(manifestDetailRow('DRM KIDs', d.drmKids.join(', '), c.drmKids?c.drmKids.join(', '):'—', d.drmKids&&c.drmKids&&JSON.stringify(d.drmKids)===JSON.stringify(c.drmKids)?'match':'mismatch'));
+    }
   } else if(isHls){
     declaredRows.push(manifestDetailRow('Kind', d.kind, c.manifestType, d.kind===c.manifestType?'match':'mismatch'));
     declaredRows.push(manifestDetailRow('Playlist', d.isMaster?'master':'media', '—', '—'));

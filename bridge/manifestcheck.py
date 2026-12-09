@@ -101,6 +101,37 @@ def parse_dash(text):
         return {"kind": "DASH", "error": "Root element is not MPD."}
     periods = sum(1 for el in root.iter() if _local(el.tag) == "Period")
     mpd_type = root.get("type", "static")
+
+    # Segment duration from SegmentTemplate @duration (first one found)
+    seg_duration_ms = None
+    seg_start_number = None
+    for el in root.iter():
+        if _local(el.tag) == "SegmentTemplate":
+            dur = el.get("duration")
+            if dur:
+                # duration is typically a plain number (ms timescale units), or ISO 8601
+                seg_duration_ms = iso_duration_ms(dur)
+                if seg_duration_ms is None and dur.isdigit():
+                    seg_duration_ms = int(dur)
+            seg_start_number = el.get("startNumber")
+            break
+
+    # DRM KID from ContentProtection elements
+    drm_kids = []
+    for el in root.iter():
+        if _local(el.tag) == "ContentProtection":
+            kid = el.get("value") or el.get("KID") or el.get("kid")
+            if kid:
+                drm_kids.append(kid)
+            # Also check cenc:default_KID attribute
+            for attr_name, attr_val in el.attrib.items():
+                if "KID" in attr_name.upper() or "kid" in attr_name.lower():
+                    if attr_val and attr_val not in drm_kids:
+                        drm_kids.append(attr_val)
+
+    # Suggested presentation delay (live)
+    suggested_delay_ms = iso_duration_ms(root.get("suggestedPresentationDelay"))
+
     return {
         "kind": "DASH",
         "type": mpd_type,
@@ -109,6 +140,14 @@ def parse_dash(text):
         "timeShiftBufferDepthMs": iso_duration_ms(root.get("timeShiftBufferDepth")),
         "mediaPresentationDurationMs": iso_duration_ms(root.get("mediaPresentationDuration")),
         "periodCount": periods,
+        "segmentDurationMs": seg_duration_ms,
+        "segmentStartNumber": seg_start_number,
+        "publishTime": root.get("publishTime"),
+        "availabilityStartTime": root.get("availabilityStartTime"),
+        "minBufferTimeMs": iso_duration_ms(root.get("minBufferTime")),
+        "profiles": root.get("profiles"),
+        "suggestedPresentationDelayMs": suggested_delay_ms,
+        "drmKids": drm_kids,
     }
 
 
