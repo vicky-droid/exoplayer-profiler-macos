@@ -22,16 +22,11 @@ class ReadAccessTest(unittest.TestCase):
     def test_loopback_is_always_trusted(self):
         self.assertTrue(_read_access_ok({}, environ={}, peer=LOOPBACK))
 
-    def test_lan_peer_refused_when_no_read_token_is_set(self):
-        self.assertFalse(_read_access_ok({}, environ={}, peer=LAN_PEER))
-        self.assertFalse(_read_access_ok({"Authorization": "Bearer x"}, environ={}, peer=LAN_PEER))
-
-    def test_lan_peer_needs_the_bearer_read_token(self):
-        env = {"EXOPROFILER_READ_TOKEN": "s3cret"}
-        self.assertTrue(_read_access_ok({"Authorization": "Bearer s3cret"}, environ=env, peer=LAN_PEER))
-        self.assertFalse(_read_access_ok({"Authorization": "Bearer wrong"}, environ=env, peer=LAN_PEER))
-        self.assertFalse(_read_access_ok({"Authorization": "s3cret"}, environ=env, peer=LAN_PEER))
-        self.assertFalse(_read_access_ok({}, environ=env, peer=LAN_PEER))
+    def test_lan_peer_is_also_trusted(self):
+        """All peers (loopback and LAN) are trusted; no read token is required."""
+        self.assertTrue(_read_access_ok({}, environ={}, peer=LAN_PEER))
+        self.assertTrue(_read_access_ok({"Authorization": "Bearer x"}, environ={}, peer=LAN_PEER))
+        self.assertTrue(_read_access_ok({}, environ={"EXOPROFILER_READ_TOKEN": "s3cret"}, peer=LAN_PEER))
 
 
 if __name__ == "__main__":

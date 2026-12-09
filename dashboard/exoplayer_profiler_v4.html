@@ -4906,35 +4906,6 @@ function renderQualityPopover(){
     html += `</div></div>`;
   }
 
-  // Dropped frames per quality: combines ALL blocks of the same resolution
-  // into one row, no matter where they appear in the session.
-  if(rungs.length > 0){
-    const dropEvs = S.events.filter(e => e.event === 'DroppedFrames');
-    const byHeight = new Map();
-    for(const r of rungs){
-      const h = r.h || 0;
-      if(!byHeight.has(h)){
-        byHeight.set(h, {h, dur:0, drops:0, kbps:0});
-      }
-      const entry = byHeight.get(h);
-      entry.dur += (r.dur || 0);
-      entry.kbps = r.kbps;
-      const n = dropEvs.filter(e => e.rel >= r.t && e.rel < r.end).reduce((a, e) => a + (e.details?.count || 0), 0);
-      entry.drops += n;
-    }
-    const heightRows = [...byHeight.values()].sort((a,b)=>a.h-b.h);
-    html += `<div style="margin-top:10px">
-      <div style="font-size:0.65rem;font-weight:700;color:#8b949e;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px">Dropped frames per quality</div>
-      <table class="ql-table"><thead><tr><th>Quality</th><th>Time played</th><th>Dropped</th><th>Drops / s</th></tr></thead><tbody>`;
-    for(const entry of heightRows){
-      const secs = entry.dur / 1000;
-      const rate = secs > 0 ? entry.drops / secs : 0;
-      const label = entry.h ? entry.h + 'p' : 'Video';
-      html += `<tr><td><b>${label}</b> <span style="font-size:0.62rem;color:#8b949e">${fmtKbpsInt(entry.kbps)}</span></td><td>${fmtDur(entry.dur)}</td><td>${entry.drops}</td><td style="color:${rate >= 1 ? '#ffa198' : '#7ee787'}">${rate.toFixed(2)}</td></tr>`;
-    }
-    html += `</tbody></table></div>`;
-  }
-
   // Switches / Rungs table
   html += `
     <div>
@@ -5000,6 +4971,35 @@ function renderQualityPopover(){
   }
 
   html += `</tbody></table></div>`;
+
+  // Dropped frames per quality: combines ALL blocks of the same resolution
+  // into one row, no matter where they appear in the session.
+  if(rungs.length > 0){
+    const dropEvs = S.events.filter(e => e.event === 'DroppedFrames');
+    const byHeight = new Map();
+    for(const r of rungs){
+      const h = r.h || 0;
+      if(!byHeight.has(h)){
+        byHeight.set(h, {h, dur:0, drops:0, kbps:0});
+      }
+      const entry = byHeight.get(h);
+      entry.dur += (r.dur || 0);
+      entry.kbps = r.kbps;
+      const n = dropEvs.filter(e => e.rel >= r.t && e.rel < r.end).reduce((a, e) => a + (e.details?.count || 0), 0);
+      entry.drops += n;
+    }
+    const heightRows = [...byHeight.values()].sort((a,b)=>a.h-b.h);
+    html += `<div style="margin-top:10px">
+      <div style="font-size:0.65rem;font-weight:700;color:#8b949e;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px">Dropped frames per quality</div>
+      <table class="ql-table"><thead><tr><th>Quality</th><th>Time played</th><th>Dropped</th><th>Drops / s</th></tr></thead><tbody>`;
+    for(const entry of heightRows){
+      const secs = entry.dur / 1000;
+      const rate = secs > 0 ? entry.drops / secs : 0;
+      const label = entry.h ? entry.h + 'p' : 'Video';
+      html += `<tr><td><b>${label}</b> <span style="font-size:0.62rem;color:#8b949e">${fmtKbpsInt(entry.kbps)}</span></td><td>${fmtDur(entry.dur)}</td><td>${entry.drops}</td><td style="color:${rate >= 1 ? '#ffa198' : '#7ee787'}">${rate.toFixed(2)}</td></tr>`;
+    }
+    html += `</tbody></table></div>`;
+  }
 
   if(audioTracks.length > 0){
     const a = audioTracks[0];
@@ -6030,8 +6030,8 @@ function adCheckHtml(res){
   if(!rep){
     /* a plain VAST tag, or a tag that failed before any break was read */
     const chain=(r.breaks&&r.breaks[0]&&r.breaks[0].chain)||[];
-    const banner=r.error?'<div class="adcheck-banner"><span class="adcheck-badge failed">FAILED</span><span>'+esc(r.error)+'</span></div>':'';
-    return '<div class="adcheck">'+head+banner+adCheckChainHtml(chain)+'</div>';
+    const fetchErr=r.error?'<div class="adcheck-banner"><span class="adcheck-badge failed">FETCH FAILED</span><span>'+esc(r.tagStatus!=null?'HTTP '+r.tagStatus+': ':'')+esc(r.error)+'</span></div>':'';
+    return '<div class="adcheck">'+head+fetchErr+adCheckChainHtml(chain)+'</div>';
   }
   return '<div class="adcheck">'+head+adCheckStatusHtml(r,rep)+adCheckCountsHtml(rep)+adCheckGroupsHtml(rep)+'</div>';
 }
