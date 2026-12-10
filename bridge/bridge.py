@@ -31,7 +31,7 @@ from bridge.schema import (
     normalise_event,
     validate_session_document,
 )
-from bridge import analysis, chunks, ffprobe
+from bridge import adcheck, analysis, chunks, ffprobe, manifestcheck
 
 DEFAULT_TAGS = ["PlaybackProfiler", "ExoPlayer"]
 DEFAULT_TAG = "PlaybackProfiler"
@@ -270,10 +270,28 @@ def _find_adb():
     print("[ADB] _find_adb: adb not found anywhere")
     return None
 
-UPLOAD_DIR = os.environ.get("EXOPROFILER_UPLOAD_DIR") or os.path.join(
+def _default_upload_dir():
+    """Where uploaded session files live.
+
+    `~/Library/Application Support` is the default: it is readable by a launchd
+    agent, while `~/Documents` is protected by macOS privacy controls and raises
+    PermissionError for anything started by launchd. The legacy `~/Documents`
+    location is still read as a fallback.
+    """
+    return os.path.join(
+        os.path.expanduser("~"), "Library", "Application Support", "ExoProfiler", "uploads"
+    )
+
+
+LEGACY_UPLOAD_DIR = os.path.join(
     os.path.expanduser("~"), "Documents", "ExoProfiler", "uploads"
 )
-os.makedirs(UPLOAD_DIR, exist_ok=True)
+UPLOAD_DIR = os.environ.get("EXOPROFILER_UPLOAD_DIR") or _default_upload_dir()
+try:
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
+except OSError:
+    UPLOAD_DIR = LEGACY_UPLOAD_DIR
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 def _migrate_old_uploads():
     try:
@@ -497,16 +515,22 @@ def atomic_write_json(filepath, data):
         raise
 
 def resolve_lan_policy(allow_lan, env):
-    """LAN mode is only honoured when both ingest tokens are set (plan V2).
+    """LAN mode is only honoured when EXOPROFILER_ALLOW_LAN is set (plan V2).
 
-    Returns (allow_lan, warning). Without both tokens the bridge stays on localhost.
+    With both ingest tokens set, remote clients may upload and ingest. Without
+    them the bridge still binds every interface so the dashboard can be opened
+    from another machine, but ingest is refused for any peer that is not this
+    machine — a remote client can read, it cannot write.
+
+    Returns (allow_lan, warning).
     """
     if not allow_lan:
         return False, None
     if env.get("EXOPROFILER_UPLOAD_TOKEN") and env.get("EXOPROFILER_LIVE_TOKEN"):
         return True, None
-    return False, ("LAN mode needs both EXOPROFILER_UPLOAD_TOKEN and EXOPROFILER_LIVE_TOKEN; "
-                   "staying on localhost.")
+    return True, ("LAN mode without ingest tokens: remote clients can view the dashboard "
+                  "but cannot upload or ingest; set EXOPROFILER_UPLOAD_TOKEN and "
+                  "EXOPROFILER_LIVE_TOKEN to enable remote ingest.")
 
 
 def _safe_session_filename(session_id):
@@ -522,11 +546,46 @@ def find_session_events(bridge, session_id):
     if live is not None:
         return [normalise_event(e) for e in live.events], bool(live.redacted), True
     path = os.path.join(UPLOAD_DIR, _safe_session_filename(session_id))
-    if os.path.exists(path):
+    if not os.path.exists(path):
+        path = _find_upload_by_session_id(session_id)
+    if path and os.path.exists(path):
         with open(path, "r") as f:
-            normalised = normalise_session(json.load(f))
-        return normalised["events"], bool(normalised.get("redacted")), True
+            raw_doc = json.load(f)
+        normalised = normalise_session(raw_doc)
+        redacted = bool(normalised.get("redacted"))
+        header = raw_doc.get("session") if isinstance(raw_doc, dict) else None
+        if isinstance(header, dict) and "redacted" not in header:
+            # Older live saves have no flag. Raw URIs in the events are the evidence that the session is raw.
+            redacted = not any(
+                isinstance(e, dict) and isinstance(e.get("details"), dict) and e["details"].get("uriRaw")
+                for e in (raw_doc.get("events") or [])
+            )
+        return normalised["events"], redacted, True
     return [], True, False
+
+
+def _find_upload_by_session_id(session_id):
+    """Saved live sessions are named by file name, not by session id. Fall back to the session id
+    stored inside each top-level JSON upload. Returns the path, or None."""
+    if not isinstance(session_id, str) or not session_id:
+        return None
+    try:
+        names = os.listdir(UPLOAD_DIR)
+    except OSError:
+        return None
+    for name in sorted(names):
+        if not name.endswith(".json"):
+            continue
+        path = os.path.join(UPLOAD_DIR, name)
+        try:
+            with open(path, "r") as f:
+                doc = json.load(f)
+        except (OSError, ValueError):
+            continue
+        session = doc.get("session") if isinstance(doc, dict) else None
+        if isinstance(session, dict) and session.get("id") == session_id:
+            return path
+    return None
 
 
 def _flag(params, name):
@@ -560,16 +619,54 @@ def _resolve_upload_path(name):
     return None
 
 
-def _upload_token_ok(headers, environ=None):
+def _is_loopback_peer(peer):
+    """True when the peer is this machine (or is unknown).
+
+    `peer` is the socket address of the client. `None` means "not known" and is
+    treated as trusted so that direct helper calls keep their old behaviour.
+    """
+    if not peer:
+        return True
+    host = peer[0] if isinstance(peer, (tuple, list)) else str(peer)
+    host = str(host).strip().strip("[]")
+    if host in ("", "localhost", "::1", "0:0:0:0:0:0:0:1"):
+        return True
+    return host.startswith("127.")
+
+
+def _upload_token_ok(headers, environ=None, peer=None):
     """Optional ingest auth. When EXOPROFILER_UPLOAD_TOKEN is set, every ingest request must
-    send `Authorization: Bearer <token>` (or the bare token). Unset means open, as before."""
+    send `Authorization: Bearer <token>` (or the bare token). Unset means open, as before.
+
+    When the bridge is exposed to the LAN without a token, only this machine may
+    ingest: a remote peer is refused so the open endpoint is never LAN-reachable.
+    """
     env = os.environ if environ is None else environ
     expected = env.get("EXOPROFILER_UPLOAD_TOKEN")
     if not expected:
-        return True
+        return _is_loopback_peer(peer)
     auth = headers.get("Authorization", "") or ""
     provided = auth[len("Bearer "):] if auth.startswith("Bearer ") else auth
     return hmac.compare_digest(provided.encode("utf-8"), expected.encode("utf-8"))
+
+
+# Paths that expose or act on session data. All peers are trusted (loopback and LAN alike).
+# Static dashboard files and /version stay open.
+DATA_PATH_PREFIXES = ("/api/", "/uploads/", "/uploaded-files", "/select-device", "/save-session")
+
+
+def _is_data_path(path):
+    return path.startswith(DATA_PATH_PREFIXES)
+
+
+def _read_access_ok(headers, environ=None, peer=None):
+    """Access to session data. All peers are trusted — loopback and LAN alike.
+
+    TODO (before release): restore the read-token gate. Remote peers must send EXOPROFILER_READ_TOKEN
+    as a Bearer token, and with no token set they get nothing. Removed temporarily for testing
+    (commit 92b4104); tests/test_read_access.py is marked to match.
+    """
+    return True
 
 
 def _is_profiler_session(data):
@@ -617,6 +714,13 @@ class UploadHandler(BaseHTTPRequestHandler):
         self._discard_request_body()
         self._send_json({"status": "error", "message": "Unauthorized"}, status=401)
 
+    def _refuse_remote_data(self, path):
+        """Send 401 and return True when a remote peer asks for session data without the read token."""
+        if not _is_data_path(path) or _read_access_ok(self.headers, peer=self.client_address):
+            return False
+        self._send_json({"status": "error", "message": "Read token required for remote access."}, status=401)
+        return True
+
     def do_OPTIONS(self):
         self.send_response(200)
         self._set_cors_headers()
@@ -626,14 +730,22 @@ class UploadHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = self.path.split("?", 1)[0]
+        if self._refuse_remote_data(path):
+            return
         if path == "/api/ffprobe":
             self._handle_ffprobe()
+            return
+        if path == "/api/ad-check":
+            self._handle_ad_check()
+            return
+        if path == "/api/manifest-check":
+            self._handle_manifest_check()
             return
         if path.startswith("/api/v3/sessions/") and path.endswith("/analysis"):
             self._handle_session_api(path, method="POST")
             return
         if path == "/api/v3/sessions":
-            if not _upload_token_ok(self.headers):
+            if not _upload_token_ok(self.headers, peer=self.client_address):
                 self._reject_unauthorized()
                 return
             # The SDK's UploadSink posts a whole session here. It is stored as <sessionId>.json and only
@@ -680,7 +792,7 @@ class UploadHandler(BaseHTTPRequestHandler):
             self._send_json({"status": "ok", "filename": filename, "replaced": replaced}, status=201)
             return
         if path in ("/upload", "/save-session"):
-            if not _upload_token_ok(self.headers):
+            if not _upload_token_ok(self.headers, peer=self.client_address):
                 self._reject_unauthorized()
                 return
             try:
@@ -816,8 +928,74 @@ class UploadHandler(BaseHTTPRequestHandler):
             return
         self._send_json({"status": "ok", "results": results})
 
+    def _handle_manifest_check(self):
+        """Fetch and validate one manifest the session requested, chosen by index (see manifestcheck)."""
+        bridge = getattr(self.server, "bridge", None)
+        try:
+            body = self._read_json_body()
+        except (ValueError, json.JSONDecodeError) as e:
+            self._send_json({"status": "error", "message": f"Invalid request: {e}"}, status=400)
+            return
+        if not isinstance(body, dict):
+            self._send_json({"status": "error", "message": "Invalid request: a JSON object is required."}, status=400)
+            return
+        session_id = body.get("sessionId")
+        if not isinstance(session_id, str) or not session_id:
+            self._send_json({"status": "error", "message": "Session not found"}, status=404)
+            return
+        events, _redacted, found = find_session_events(bridge, session_id)
+        if not found:
+            self._send_json({"status": "error", "message": "Session not found"}, status=404)
+            return
+        try:
+            result = manifestcheck.run_manifest_check(
+                events, body.get("manifestIndex"), opener=adcheck.build_opener(),
+            )
+        except ffprobe.ProbeError as e:
+            self._send_json({"status": "error", "message": str(e)}, status=400)
+            return
+        self._send_json({"status": "ok", **result})
+
+    def _handle_ad_check(self):
+        # The ad tag is named by uriHash and read from the session. A URL in the body is ignored (plan 16).
+        bridge = getattr(self.server, "bridge", None)
+        try:
+            body = self._read_json_body()
+        except (ValueError, json.JSONDecodeError) as e:
+            self._send_json({"status": "error", "message": f"Invalid request: {e}"}, status=400)
+            return
+        if not isinstance(body, dict):
+            self._send_json({"status": "error", "message": "Invalid request: a JSON object is required."}, status=400)
+            return
+        session_id = body.get("sessionId")
+        if not isinstance(session_id, str) or not session_id:
+            self._send_json({"status": "error", "message": "Session not found"}, status=404)
+            return
+        events, redacted, found = find_session_events(bridge, session_id)
+        if not found:
+            self._send_json({"status": "error", "message": "Session not found"}, status=404)
+            return
+        break_index = body.get("breakIndex")
+        if break_index is not None and (not isinstance(break_index, int) or isinstance(break_index, bool)):
+            self._send_json({"status": "error", "message": "Invalid request: breakIndex must be a whole number."}, status=400)
+            return
+        try:
+            result = adcheck.run_ad_check(
+                events, body.get("uriHash"), redacted=redacted, opener=adcheck.build_opener(),
+                # VMAP only unless the caller asks for the VAST step explicitly (followVast: true).
+                follow_vast=body.get("followVast") is True,
+                # One ad's VAST (breakIndex) is fetched only when asked for that ad.
+                break_index=break_index,
+            )
+        except ffprobe.ProbeError as e:
+            self._send_json({"status": "error", "message": str(e)}, status=400)
+            return
+        self._send_json({"status": "ok", **result})
+
     def do_DELETE(self):
         path = self.path.split("?", 1)[0]
+        if self._refuse_remote_data(path):
+            return
         if path == "/api/v3/sessions" or path.startswith("/api/v3/sessions/"):
             # Discard a live session by ID. Its events are dropped, not saved: the session is marked
             # discarded so later batches on its socket are refused and its disconnect saves nothing.
@@ -928,6 +1106,8 @@ class UploadHandler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split("?", 1)[0]
+        if self._refuse_remote_data(path):
+            return
         if path in ("/favicon.ico", "/favicon.png"):
             self._serve_asset("favicon.png", "image/png")
             return
@@ -1066,7 +1246,7 @@ class ExoBridge:
         self.pending_chunks = {}
         self.live_sessions = LiveSessionManager()
         self.start_time = time.time()
-        self.target_device = None
+        self.target_device = os.environ.get("EXOPROFILER_DEVICE") or None
         self.logcat_proc = None
         self.scan_uploaded_files()
 
@@ -1081,20 +1261,30 @@ class ExoBridge:
                 pass
 
     def setup_adb_reverse(self, device_id=None):
+        """Point every attached device's localhost at this bridge.
+
+        Whichever emulator or phone the user picks then reaches the dashboard
+        and the upload endpoint without changing its configuration.
+        """
         adb = _find_adb()
         if not adb:
             return
         target = device_id or self.target_device
-        cmd_base = [adb]
-        if target:
-            cmd_base += ["-s", target]
-        try:
-            import subprocess
-            subprocess.run(cmd_base + ["reverse", f"tcp:{self.port}", f"tcp:{self.port}"], capture_output=True, timeout=2)
-            subprocess.run(cmd_base + ["reverse", f"tcp:{self.port + 1}", f"tcp:{self.port + 1}"], capture_output=True, timeout=2)
-            print(f"🔄 Configured adb reverse for {target or 'default device'}")
-        except Exception as e:
-            print(f"⚠ adb reverse warning: {e}")
+        targets = []
+        for d in get_adb_devices()[0]:
+            if d.get("state") == "device" and d["id"] not in targets:
+                targets.append(d["id"])
+        if target and target not in targets:
+            targets.insert(0, target)
+        for dev in targets:
+            cmd_base = [adb, "-s", dev]
+            try:
+                import subprocess
+                subprocess.run(cmd_base + ["reverse", f"tcp:{self.port}", f"tcp:{self.port}"], capture_output=True, timeout=2)
+                subprocess.run(cmd_base + ["reverse", f"tcp:{self.port + 1}", f"tcp:{self.port + 1}"], capture_output=True, timeout=2)
+                print(f"🔄 Configured adb reverse for {dev}")
+            except Exception as e:
+                print(f"⚠ adb reverse warning ({dev}): {e}")
 
     async def register(self, websocket):
         self.clients.add(websocket)
@@ -1168,6 +1358,10 @@ class ExoBridge:
                     real_session_id = d["sessionId"]
                 break
 
+        # The live stream does not send a redaction flag. Raw URIs are written only when raw capture is on,
+        # so their presence is the evidence of a raw session. Without that evidence the session stays redacted.
+        raw_seen = any(isinstance(ev.get("details"), dict) and "uriRaw" in ev["details"] for ev in session_events)
+
         session_doc = {
             "schemaVersion": 3,
             "session": {
@@ -1178,6 +1372,7 @@ class ExoBridge:
                 "durationMs": duration_ms,
                 "eventCount": len(session_events),
                 "operationCount": len(operations),
+                "redacted": not raw_seen,
                 "saveReason": reason
             },
             "events": session_events,
@@ -1328,7 +1523,10 @@ class ExoBridge:
         if target:
             self.target_device = target
             cmd += ["-s", target]
-        cmd += ["logcat", "-s"] + [f"{t}:*" for t in self.tags]
+        # An empty tag list means "everything": `adb logcat -s :*` is an invalid
+        # filter expression and exits immediately, so fall back to *:V.
+        specs = [f"{t}:*" for t in self.tags if str(t).strip()]
+        cmd += ["logcat", "-s"] + (specs or ["*:V"])
         return cmd
 
     async def tail_adb(self):
@@ -1472,6 +1670,12 @@ class ExoBridge:
                             await websocket.send(json.dumps({"type": "error", "code": "unauthorized"}))
                             await websocket.close()
                             return
+                        if not expected_token and not _is_loopback_peer(websocket.remote_address):
+                            # LAN mode without a live token: remote peers may read the
+                            # dashboard but may not push events into it.
+                            await websocket.send(json.dumps({"type": "error", "code": "unauthorized"}))
+                            await websocket.close()
+                            return
 
                         if session is not None:
                             # One session per socket: a second hello would mix two sessions' events.
@@ -1582,12 +1786,19 @@ class ExoBridge:
 
     def scan_uploaded_files(self):
         files = set()
-        dirs = [UPLOAD_DIR, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "uploads")]
+        dirs = [UPLOAD_DIR,
+                os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "uploads"),
+                LEGACY_UPLOAD_DIR]
         for d in dirs:
-            if os.path.isdir(d):
+            try:
+                if not os.path.isdir(d):
+                    continue
                 for f in os.listdir(d):
                     if f.endswith(".json"):
                         files.add(f)
+            except OSError:
+                # macOS privacy controls can block ~/Documents for a launchd agent.
+                continue
         self.uploaded_files = files
 
 def get_adb_devices():

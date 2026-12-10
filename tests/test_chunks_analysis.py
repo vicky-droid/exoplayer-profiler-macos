@@ -134,10 +134,10 @@ class RulesTest(unittest.TestCase):
 
 
 class LanPolicyTest(unittest.TestCase):
-    def test_lan_without_both_tokens_stays_local(self):
+    def test_lan_without_tokens_is_allowed_but_warns(self):
         allowed, warning = resolve_lan_policy(True, {"EXOPROFILER_UPLOAD_TOKEN": "x"})
-        self.assertFalse(allowed)
-        self.assertIn("both", warning)
+        self.assertTrue(allowed)
+        self.assertIn("tokens", warning)
 
     def test_lan_with_both_tokens_is_allowed(self):
         allowed, warning = resolve_lan_policy(

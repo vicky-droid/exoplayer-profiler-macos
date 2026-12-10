@@ -4,7 +4,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from bridge.bridge import ExoBridge, UploadHandler
+from bridge.bridge import ExoBridge, UploadHandler, _is_loopback_peer, _upload_token_ok
 
 
 class DummyServer:
@@ -70,11 +70,11 @@ class TestBridgeSecurity(unittest.TestCase):
         bridge = ExoBridge("PlaybackProfiler", 9090)
         self.assertEqual(bridge.host, "192.168.1.50")
 
-    def test_lan_mode_without_tokens_stays_on_localhost(self):
+    def test_lan_mode_without_tokens_binds_all_interfaces_read_only(self):
         os.environ["EXOPROFILER_ALLOW_LAN"] = "1"
         bridge = ExoBridge("PlaybackProfiler", 9090)
-        self.assertEqual(bridge.host, "127.0.0.1")
-        self.assertFalse(bridge.allow_lan)
+        self.assertEqual(bridge.host, "0.0.0.0")
+        self.assertTrue(bridge.allow_lan)
 
     def test_lan_mode_binds_all_interfaces(self):
         self._set_both_tokens()
@@ -115,6 +115,48 @@ class TestBridgeSecurity(unittest.TestCase):
         handler = DummyUploadHandler({"Origin": "https://any-origin.com"}, server)
         handler._set_cors_headers()
         self.assertEqual(handler._sent_headers.get("Access-Control-Allow-Origin"), "*")
+
+
+class TestIngestPeerGate(unittest.TestCase):
+    """Without an ingest token, only this machine may push events into the bridge.
+
+    A remote peer can still read the dashboard over the LAN.
+    """
+
+    def setUp(self):
+        self._orig_upload = os.environ.pop("EXOPROFILER_UPLOAD_TOKEN", None)
+
+    def tearDown(self):
+        if self._orig_upload is not None:
+            os.environ["EXOPROFILER_UPLOAD_TOKEN"] = self._orig_upload
+        elif "EXOPROFILER_UPLOAD_TOKEN" in os.environ:
+            del os.environ["EXOPROFILER_UPLOAD_TOKEN"]
+
+    def test_loopback_peer_may_ingest_without_a_token(self):
+        self.assertTrue(_upload_token_ok({}, peer=("127.0.0.1", 5555)))
+        self.assertTrue(_upload_token_ok({}, peer=("::1", 5555, 0, 0)))
+
+    def test_remote_peer_may_not_ingest_without_a_token(self):
+        self.assertFalse(_upload_token_ok({}, peer=("192.168.1.42", 5555)))
+
+    def test_remote_peer_may_ingest_with_the_right_token(self):
+        os.environ["EXOPROFILER_UPLOAD_TOKEN"] = "secret"
+        self.assertFalse(_upload_token_ok({}, peer=("192.168.1.42", 5555)))
+        self.assertTrue(
+            _upload_token_ok({"Authorization": "Bearer secret"}, peer=("192.168.1.42", 5555)))
+        self.assertTrue(
+            _upload_token_ok({"Authorization": "secret"}, peer=("192.168.1.42", 5555)))
+
+    def test_loopback_peer_is_refused_with_a_wrong_token(self):
+        os.environ["EXOPROFILER_UPLOAD_TOKEN"] = "secret"
+        self.assertFalse(_upload_token_ok({}, peer=("127.0.0.1", 5555)))
+
+    def test_loopback_peer_detection(self):
+        self.assertTrue(_is_loopback_peer(("127.0.0.1", 1)))
+        self.assertTrue(_is_loopback_peer(("127.1.2.3", 1)))
+        self.assertTrue(_is_loopback_peer("::1"))
+        self.assertFalse(_is_loopback_peer(("192.168.1.15", 1)))
+        self.assertFalse(_is_loopback_peer(("10.0.0.4", 1)))
 
 
 if __name__ == "__main__":

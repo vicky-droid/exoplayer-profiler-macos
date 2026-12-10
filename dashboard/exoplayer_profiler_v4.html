@@ -82,8 +82,7 @@ button.on{background:#2d333b;border-color:var(--accent);color:var(--accent)}
 #minimap{width:100%;display:block;cursor:grab}
 
 /* ── status ── */
-#status{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:0.7rem;color:var(--muted);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:7px 12px;font-variant-numeric:tabular-nums}
-#status .r{display:flex;gap:14px;flex-wrap:wrap}
+#status{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:0.7rem;color:var(--muted);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:7px 12px;font-variant-numeric:tabular-nums;position:sticky;bottom:8px;z-index:30;box-shadow:0 -6px 18px rgba(0,0,0,.35)}#status .r{display:flex;gap:14px;flex-wrap:wrap}
 #status .zoomBtns{display:flex;gap:5px}
 #status .zoomBtns button{padding:2px 9px;font-size:0.68rem;background:var(--panel2);border:1px solid var(--line2);border-radius:6px;cursor:pointer;color:var(--muted)}
 #status .zoomBtns button:hover{background:var(--line);color:var(--text)}
@@ -240,7 +239,7 @@ button.danger{color:#f08091}
 }
 .kpi.has-pop{cursor:pointer}
 .kpi.has-pop:hover{border-color:#3d4350;transform:translateY(-1px);box-shadow:0 6px 20px rgba(0,0,0,.35)}
-.kpi .v{font-size:2.25rem;letter-spacing:-.05em;font-variant-numeric:tabular-nums}
+.kpi .v{font-size:clamp(1.35rem,2.3vw,2.25rem);letter-spacing:-.05em;font-variant-numeric:tabular-nums}
 .kpi .v{
   display:block;
   min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
@@ -254,7 +253,7 @@ button.danger{color:#f08091}
 .kpi .pop-hint{font-size:.58rem;color:#7d808a;letter-spacing:0;font-weight:600;opacity:.8;display:inline-flex;align-items:center;gap:2px}
 .kpi .s{
   font-size:.78rem;color:#7d808a;
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  white-space:normal;overflow-wrap:anywhere;
   max-width:100%;display:block;min-width:0;
 }
 .kpi:focus-within{border-color:#4c4e59;box-shadow:0 0 0 3px rgba(125,117,255,.1)}
@@ -292,8 +291,50 @@ button.danger{color:#f08091}
 .kpi-pop-badge.good{background:rgba(63,185,80,.18);color:#7ee787;border:1px solid rgba(63,185,80,.3)}
 .kpi-pop-badge.acc{background:rgba(88,166,255,.18);color:#79c0ff;border:1px solid rgba(88,166,255,.3)}
 
+.kpi-pop-row{display:flex;gap:12px;align-items:baseline;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.05);font-size:.72rem;white-space:nowrap}
+.kpi-pop-row span{white-space:nowrap}
+.kpi-pop-subhead{font-size:.66rem;text-transform:uppercase;letter-spacing:.06em;color:#8b949e;margin:10px 0 4px;}
+.kpi-pop-tag{padding:6px 0;border-bottom:1px solid rgba(255,255,255,.05)}
+.kpi-pop-tagline{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;font-size:.72rem}
+.kpi-pop-tagline .st{font-weight:700;text-transform:uppercase;letter-spacing:.04em;font-size:.62rem;color:#8b949e}
+.kpi-pop-tagurl{word-break:break-all;font-family:ui-monospace,monospace;font-size:.68rem}
+.kpi-pop-tagbtns{display:flex;gap:6px;margin:4px 0}
+.kpi-pop-tag .adcheck{padding:4px 0}
+.kpi-pop-tag .adcheck table{display:block;overflow-x:auto}
+.kpi-pop-tag .adcheck{max-height:320px;overflow:auto}
+.kpi-pop-adrow{padding:4px 0 4px 10px;border-left:2px solid rgba(255,255,255,.08);margin:4px 0}
+.kpi-pop-group{margin:6px 0} .kpi-pop-group summary{cursor:pointer;font-size:.72rem;padding:4px 0;color:var(--text,#e6edf3)}
+.kpi-pop-row .st{min-width:60px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;font-size:.62rem}
+.kpi-pop-row.played .st{color:#6cdda7}
+.kpi-pop-row.skipped .st,.kpi-pop-row.afc .st{color:#e76624}
+
+/* Manifest check detail rows: declared vs captured, one field per line. */
+.manifest-detail{display:flex;gap:12px;align-items:baseline;padding:3px 0;border-bottom:1px solid rgba(255,255,255,.04);font-size:.7rem;}
+.manifest-detail .declared{min-width:110px;color:#9bb0c4;font-family:ui-monospace,monospace;font-size:.66rem;}
+.manifest-detail .captured{min-width:110px;color:#7ee787;font-family:ui-monospace,monospace;font-size:.66rem;}
+.manifest-detail .status{min-width:70px;text-align:right;font-weight:700;font-size:.62rem;text-transform:uppercase;color:#7ee787;}
+.manifest-detail .status.warn{color:#ffa198;}
+.manifest-detail .status.amber{color:#e3b341;}
+
+/* Manifest check tables: Field | Declared | Captured | Status. */
+.manifest-table{width:100%;border-collapse:collapse;font-size:.7rem;margin:4px 0 8px;}
+.manifest-table th{text-align:left;color:#8b949e;font-size:.62rem;text-transform:uppercase;letter-spacing:.04em;padding:4px 6px;border-bottom:1px solid rgba(255,255,255,.08);}
+.manifest-table td{padding:4px 6px;border-bottom:1px solid rgba(255,255,255,.04);}
+.manifest-table td.field{font-weight:700;color:#e6edf3;width:34%;font-size:.68rem;}
+.manifest-table td.declared{color:#9bb0c4;font-family:ui-monospace,monospace;font-size:.66rem;width:22%;}
+.manifest-table td.captured{color:#7ee787;font-family:ui-monospace,monospace;font-size:.66rem;width:22%;}
+.manifest-table td.status{text-align:right;font-weight:700;font-size:.62rem;text-transform:uppercase;color:#7ee787;width:22%;}
+.manifest-table td.status.warn{color:#ffa198;}
+.manifest-table td.status.amber{color:#e3b341;}
+.manifest-table tr:last-child td{border-bottom:none;}
+
+/* Manifest row: stacks vertically — button left, URL on its own line, table below. */
+.manifest-row{display:flex;flex-direction:column;gap:6px;margin:8px 0;padding:8px 10px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.06);border-radius:6px;}
+.manifest-row-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap;}
+.manifest-row-head .ad-check-btn{font-size:.66rem;padding:4px 8px;white-space:nowrap;}
+.manifest-row-url{word-break:break-all;font-family:ui-monospace,monospace;font-size:.64rem;color:#9bb0c4;margin-top:2px;}
 .kpi-pop-body{
-  padding:12px 16px;overflow-y:auto;display:flex;flex-direction:column;gap:12px;max-height:380px;
+  padding:10px 16px;overflow-y:auto;display:flex;flex-direction:column;gap:16px;max-height:380px;
 }
 .kpi-pop-chips{display:flex;gap:6px;flex-wrap:wrap}
 .kpi-pop-chip{
@@ -507,6 +548,23 @@ tr:hover td{background:#1a1d24}
   #tableSearch{order:3;width:100%;min-width:0}
   #dzBox{padding:52px 24px;margin:16px}
 }
+
+/* Ad tag check result (plan 16). Status is text first; colour only supports it. */
+.adcheck{font-size:.78rem;line-height:1.5;color:var(--text);padding:8px 4px;max-width:100%;overflow-wrap:anywhere}
+.adcheck-head{margin-bottom:6px;color:var(--muted)}
+.adcheck-banner{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line2);border-radius:8px;padding:8px 10px;background:var(--panel2)}
+.adcheck-badge{font-weight:700;font-size:.68rem;letter-spacing:.06em;border-radius:6px;padding:2px 8px;border:1px solid currentColor;white-space:nowrap}
+.adcheck-badge.ok{color:var(--green)} .adcheck-badge.partial{color:var(--amber)} .adcheck-badge.failed{color:var(--red)}
+.adcheck-counts{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.adcheck-counts span{font-size:.68rem;padding:2px 8px;border:1px solid var(--line2);border-radius:20px;color:var(--muted)}
+.adcheck table{width:100%;border-collapse:collapse;font-size:.72rem}
+.adcheck th,.adcheck td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+.adcheck th{color:var(--muted);font-weight:600}
+.adcheck td.url{word-break:break-all}
+.adcheck .res-ok{color:var(--green)} .adcheck .res-partial{color:var(--amber)} .adcheck .res-bad{color:var(--red)} .adcheck .res-muted{color:var(--muted)}
+.adcheck details{margin-top:2px} .adcheck details summary{cursor:pointer;color:var(--muted)}
+.adcheck-step{font-family:ui-monospace,monospace;font-size:.68rem;color:var(--muted);margin:2px 0 2px 10px}
+.adcheck-msg{color:var(--muted)}
 </style>
 </head>
 <body>
@@ -515,7 +573,7 @@ tr:hover td{background:#1a1d24}
 <div id="dropzone">
   <div id="dzBox">
     <h1>📂 Drop your <span>session.json</span> here</h1>
-    <p>or click to select · ExoPlayer Profiler <b>v3</b> — ABR · Waterfall · Stall Forensics · Diagnosis</p>
+    <p>or click to select · ExoPlayer Profiler <b>v4</b> — ABR · Waterfall · Stall Forensics · Diagnosis</p>
     <div class="tips">
       ⌨ <b>drag</b> to pan &nbsp;·&nbsp; <b>wheel</b> zoom &nbsp;·&nbsp; <b>dbl-click</b> reset<br>
       ▶ <b>replay</b> the session &nbsp;·&nbsp; <b>click</b> a red stall zone → forensic analysis<br>
@@ -566,7 +624,9 @@ tr:hover td{background:#1a1d24}
   <div id="status">
     <div id="statLeft">hover timeline — click for details</div>
     <div class="zoomBtns">
-      <button id="btnZoomIn" title="zoom in (pinch / wheel up)">🔍 +</button>
+      <button id="btnAdPrev" title="previous ad event ( [ )">◀ prev ad</button>
+      <button id="btnAdNext" title="next ad event ( ] )">next ad ▶</button>
+      <button id="btnZoomIn" title="zoom in (Ctrl/⌘ + wheel up, or pinch)">🔍 +</button>
       <button id="btnZoomOut" title="zoom out">🔍 −</button>
       <button id="btnReset" title="reset view (0 / dbl-click)">⟲ Reset</button>
     </div>
@@ -1210,6 +1270,21 @@ function updateTrackInfoPanel(quality){
   card.addEventListener('mouseenter',()=>{clearTimeout(popTimer);if(popPinned&&activePopType==='tracks')return;popPinned=false;showKpiPop(card,renderTracksPopover());attachPopHandlers('tracks');activePopType='tracks';});
   card.addEventListener('mouseleave',()=>{if(!popPinned)popTimer=setTimeout(closeKpiPop,350);});
 }
+/* ── Bridge requests: the bridge asks LAN browsers for a read token (EXOPROFILER_READ_TOKEN).
+   The token is kept in this browser only. Loopback never asks. ── */
+const READ_TOKEN_KEY='exoProfilerReadToken';
+function readToken(){try{return localStorage.getItem(READ_TOKEN_KEY)||'';}catch(e){return '';}}
+async function apiFetch(url,opts){
+  const base=Object.assign({},opts||{});
+  const send=()=>{const h=Object.assign({},base.headers||{});const t=readToken();if(t)h.Authorization='Bearer '+t;return fetch(url,Object.assign({},base,{headers:h}));};
+  let resp=await send();
+  if(resp.status===401){
+    const t=window.prompt('This bridge is reachable on your network. Enter its read token to view sessions:','');
+    if(t&&t.trim()){try{localStorage.setItem(READ_TOKEN_KEY,t.trim());}catch(e){}resp=await send();}
+  }
+  return resp;
+}
+
 /* ── Fetch more info: init segment → /api/ffprobe → track fields ── */
 function probeSessionId(){return (S.raw&&((S.raw.session&&S.raw.session.id)||S.raw.sessionId))||null;}
 function probeState(tt,key){return (S.probed&&S.probed[tt+'|'+key])||null;}
@@ -1305,7 +1380,7 @@ async function fetchTrackInfo(tt,key,chunkId){
   S.probed[pk]={status:'loading',chunkId};
   refreshTracksPop();
   try{
-    const resp=await fetch('/api/ffprobe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:sid,chunkIds:[Number(chunkId)]})});
+    const resp=await apiFetch('/api/ffprobe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:sid,chunkIds:[Number(chunkId)]})});
     const body=await resp.json().catch(()=>null);
     if(!body)throw new Error('Needs the live bridge. Open this dashboard from the bridge (port 9091).');
     if(body.status!=='ok')throw new Error(body.message||('HTTP '+resp.status));
@@ -1326,6 +1401,371 @@ document.addEventListener('click',e=>{
   fetchTrackInfo(Number(b.dataset.probeTt),b.dataset.probeKey,b.dataset.probeChunk);
 });
 
+/* ── Manifest facts ──────────────────────────────────────────────────────────
+   The library records a MANIFEST/Refresh event whenever the timeline changes:
+   the parsed manifest's liveness, type, DVR window, declared update cadence and
+   DVR depth, plus the period count. The manifest loads carry the URLs the
+   session actually fetched. Nothing here needs the network. */
+/* evsIn / loadsIn let computeKpis pass the session before S is assigned (the Manifest card needs them). */
+function manifestFacts(evsIn,loadsIn){
+  const refreshes=[];
+  for(const e of (evsIn||S.events||[])){
+    const c=String(e.cat||e.category||'').toUpperCase();
+    if(e.event!=='Refresh'&&!(c==='MANIFEST'&&e.event==='Refresh'))continue;
+    const d=e.details||{};
+    refreshes.push({
+      rel:e.rel,
+      kind:String(e.contentKind||e.kind||'UNKNOWN').toUpperCase(),
+      periodCount:d.periodCount==null?null:Number(d.periodCount),
+      isLive:d.isLive===true,
+      manifestType:d.manifestType||null,
+      winStart:d.liveWindowStartMs==null?null:Number(d.liveWindowStartMs),
+      winEnd:d.liveWindowEndMs==null?null:Number(d.liveWindowEndMs),
+      minUpdate:d.minimumUpdatePeriodMs==null?null:Number(d.minimumUpdatePeriodMs),
+      tsbDepth:d.timeShiftBufferDepthMs==null?null:Number(d.timeShiftBufferDepthMs)
+    });
+  }
+  refreshes.sort((a,b)=>a.rel-b.rel);
+  /* observed cadence: the interval between consecutive refreshes of the same kind */
+  for(const r of refreshes){
+    const prev=refreshes.filter(x=>x.kind===r.kind&&x.rel<r.rel).pop();
+    r.gapMs=prev?r.rel-prev.rel:null;
+  }
+  /* manifests actually requested, grouped by URL.
+     Each manifest load is tagged with contentKind (CONTENT/AD) by matching it to
+     the most recent MANIFEST/Refresh event that came before it. Falls back to URL
+     pattern matching (Google IMA ad URLs contain dclk_video_ads/googlevideo). */
+  /* Build a timeline of contentKind from Refresh events. */
+  const refreshTimeline=[]; /* {rel, kind} sorted by rel */
+  for(const e of (evsIn||S.events||[])){
+    const c=String(e.cat||e.category||'').toUpperCase();
+    if(e.event!=='Refresh'&&!(c==='MANIFEST'&&e.event==='Refresh'))continue;
+    refreshTimeline.push({rel:e.rel,kind:String(e.contentKind||e.kind||'UNKNOWN').toUpperCase()});
+  }
+  refreshTimeline.sort((a,b)=>a.rel-b.rel);
+  function kindForLoad(rel,url){
+    /* Primary: URL pattern matching. Google IMA ad manifests come from
+       redirector.gvt1.com / googlevideo.com / dclk_video_ads. */
+    if(/dclk_video_ads|googlevideo\.com|redirector\.gvt1\.com/i.test(url))return 'AD';
+    if(/\.mpd/i.test(url))return 'CONTENT';
+    /* Fallback: most recent MANIFEST/Refresh event before this load. */
+    let best='UNKNOWN';
+    for(const rt of refreshTimeline){
+      if(rt.rel<=rel)best=rt.kind;
+      else break;
+    }
+    return best!=='UNKNOWN'?best:'CONTENT';
+  }
+  const byUrl=new Map();
+  for(const l of (loadsIn||S.loads||[])){
+    if(l.dataType!=='manifest'||!l.uri)continue;
+    const key=l.uri;
+    const contentKind=kindForLoad(l.start,l.uri);
+    if(!byUrl.has(key))byUrl.set(key,{url:key,count:0,first:l.start,last:l.end,dur:0,contentKind});
+    const m=byUrl.get(key);
+    m.count++;m.dur+=l.dur||0;
+    m.first=Math.min(m.first,l.start);m.last=Math.max(m.last,l.end);
+    /* keep the most specific kind seen (AD overrides CONTENT if any load is ad). */
+    if(contentKind==='AD')m.contentKind='AD';
+  }
+  const manifests=[...byUrl.values()].sort((a,b)=>a.first-b.first);
+  return {refreshes,manifests};
+}
+
+/* Live vs VOD, from the captured manifest. A content refresh that carries a
+   parsed manifest is authoritative; a content refresh without one was emitted
+   before the manifest was parsed, so it is marked unparsed; with no content
+   refresh at all the session-id heuristics are used and the answer is inferred. */
+function sessionLiveness(factsIn,evsIn,rawIn){
+  const f=factsIn||manifestFacts(evsIn);
+  const content=f.refreshes.filter(r=>r.kind==='CONTENT');
+  const parsed=content.find(r=>r.manifestType);
+  if(parsed)return {live:parsed.isLive,source:'captured',label:parsed.isLive?'live':'VOD',note:'from the content manifest refresh'};
+  if(content.length)return {live:content[0].isLive,source:'unparsed',label:content[0].isLive?'live':'VOD',note:'the content refresh fired before the manifest was parsed'};
+  const rawSession=(rawIn||S.raw||{}).session||{};
+  const id=(rawSession.id||'');
+  const heur=id.startsWith('live-')||rawSession.packageName==='live-adb';
+  return {live:heur,source:'inferred',label:heur?'live':'VOD',note:'no content manifest refresh — inferred from the session id'};
+}
+
+/* Fetch & validate one manifest (F9). The bridge fetches only a manifest URL this session recorded,
+   chosen by index, and compares its declared values with the captured ones. */
+function fmtPeriod(n){return n!=null?n+' period'+(n===1?'':'s'):'—';}
+
+/* Render one manifest-detail table row: Field | Declared | Captured | Status. */
+function manifestDetailRow(label, declared, captured, status){
+  const cls=(status==='mismatch'?'warn':(status==='not captured'?'amber':''));
+  return `<tr class="manifest-detail">
+    <td class="field">${esc(label)}</td>
+    <td class="declared">${esc(String(declared??'—'))}</td>
+    <td class="captured">${esc(String(captured??'—'))}</td>
+    <td class="status ${cls}">${esc(status)}</td>
+  </tr>`;
+}
+
+/* Full manifest check report as a proper HTML table:
+   Field | Declared (from the manifest file) | Captured (what the profiler recorded) | Status. */
+function manifestCheckHtml(i){
+  const r=(S.manifestCheck||{})[i];
+  if(!r)return '';
+  if(r.status==='loading')return `<div class="row">Fetching and checking the manifest…</div>`;
+  if(r.status==='error')return `<div class="row warn">${esc(r.msg)}</div>`;
+  const rep=r.report;
+  if(rep.error)return `<div class="row warn">${esc(rep.error)}</div>`;
+  const d=rep.declared||{};
+  const c=rep.captured||{};
+  const isDash=d.kind==='DASH';
+  const isHls=d.kind==='HLS';
+
+  /* Declared facts: what the actual manifest file says. */
+  const declaredRows=[];
+  if(isDash){
+    declaredRows.push(manifestDetailRow('Kind', d.kind, c.manifestType, d.kind===c.manifestType?'match':'mismatch'));
+    declaredRows.push(manifestDetailRow('Type', d.type, '—', '—'));
+    declaredRows.push(manifestDetailRow('Live / VOD', d.isLive?'live':'VOD', c.isLive===true?'live':'VOD', d.isLive===c.isLive?'match':'mismatch'));
+    declaredRows.push(manifestDetailRow('Min update period', d.minimumUpdatePeriodMs!=null?fmtDur(d.minimumUpdatePeriodMs):'—', c.minimumUpdatePeriodMs!=null?fmtDur(c.minimumUpdatePeriodMs):'—', d.minimumUpdatePeriodMs===c.minimumUpdatePeriodMs?'match':'mismatch'));
+    declaredRows.push(manifestDetailRow('DVR depth', d.timeShiftBufferDepthMs!=null?fmtDur(d.timeShiftBufferDepthMs):'—', c.timeShiftBufferDepthMs!=null?fmtDur(c.timeShiftBufferDepthMs):'—', d.timeShiftBufferDepthMs===c.timeShiftBufferDepthMs?'match':'mismatch'));
+    declaredRows.push(manifestDetailRow('Segment duration', d.segmentDurationMs!=null?fmtDur(d.segmentDurationMs):'—', c.segmentDurationMs!=null?fmtDur(c.segmentDurationMs):'—', d.segmentDurationMs===c.segmentDurationMs?'match':'mismatch'));
+    declaredRows.push(manifestDetailRow('Presentation duration', d.mediaPresentationDurationMs!=null?fmtDur(d.mediaPresentationDurationMs):'—', c.mediaPresentationDurationMs!=null?fmtDur(c.mediaPresentationDurationMs):'—', d.mediaPresentationDurationMs===c.mediaPresentationDurationMs?'match':'mismatch'));
+    declaredRows.push(manifestDetailRow('Segment start #', d.segmentStartNumber!=null?String(d.segmentStartNumber):'—', c.segmentStartNumber!=null?String(c.segmentStartNumber):'—', d.segmentStartNumber===c.segmentStartNumber?'match':'mismatch'));
+    declaredRows.push(manifestDetailRow('Min buffer time', d.minBufferTimeMs!=null?fmtDur(d.minBufferTimeMs):'—', c.minBufferTimeMs!=null?fmtDur(c.minBufferTimeMs):'—', d.minBufferTimeMs===c.minBufferTimeMs?'match':'mismatch'));
+    declaredRows.push(manifestDetailRow('Period count', fmtPeriod(d.periodCount), fmtPeriod(c.periodCount), d.periodCount===c.periodCount?'match':'mismatch'));
+    declaredRows.push(manifestDetailRow('Suggested delay', d.suggestedPresentationDelayMs!=null?fmtDur(d.suggestedPresentationDelayMs):'—', c.suggestedPresentationDelayMs!=null?fmtDur(c.suggestedPresentationDelayMs):'—', d.suggestedPresentationDelayMs===c.suggestedPresentationDelayMs?'match':'mismatch'));
+    declaredRows.push(manifestDetailRow('Publish time', d.publishTime||'—', c.publishTime||'—', d.publishTime===c.publishTime?'match':'mismatch'));
+    declaredRows.push(manifestDetailRow('Availability start', d.availabilityStartTime||'—', c.availabilityStartTime||'—', d.availabilityStartTime===c.availabilityStartTime?'match':'mismatch'));
+    declaredRows.push(manifestDetailRow('Profiles', d.profiles||'—', c.profiles||'—', d.profiles===c.profiles?'match':'mismatch'));
+    if(d.drmKids&&d.drmKids.length){
+      declaredRows.push(manifestDetailRow('DRM KIDs', d.drmKids.join(', '), c.drmKids?c.drmKids.join(', '):'—', d.drmKids&&c.drmKids&&JSON.stringify(d.drmKids)===JSON.stringify(c.drmKids)?'match':'mismatch'));
+    }
+  } else if(isHls){
+    declaredRows.push(manifestDetailRow('Kind', d.kind, c.manifestType, d.kind===c.manifestType?'match':'mismatch'));
+    declaredRows.push(manifestDetailRow('Playlist', d.isMaster?'master':'media', '—', '—'));
+    declaredRows.push(manifestDetailRow('Playlist type', d.playlistType||'—', '—', '—'));
+    declaredRows.push(manifestDetailRow('Target duration', d.targetDurationS!=null?d.targetDurationS+' s':'—', '—', '—'));
+    declaredRows.push(manifestDetailRow('Segments', d.segments!=null?d.segments:'—', '—', '—'));
+    declaredRows.push(manifestDetailRow('Ended', d.ended?'yes':'no', '—', '—'));
+    declaredRows.push(manifestDetailRow('Live / VOD', d.isLive?'live':'VOD', c.isLive===true?'live':'VOD', d.isLive===c.isLive?'match':'mismatch'));
+  } else {
+    declaredRows.push(`<tr class="manifest-detail"><td class="field">Kind</td><td colspan="3" class="warn">${esc(String(d.kind??'unknown'))}</td></tr>`);
+  }
+
+  /* Comparison rows: declared vs captured with status. */
+  const checkRows=(rep.checks||[]).map(ch=>manifestDetailRow(ch.check, ch.declared, ch.captured, ch.status));
+
+  return `<div class="kpi-pop-subhead">Manifest check · HTTP ${esc(String(rep.httpStatus))} · ${esc(String(rep.bytes||0))} bytes</div>
+    <div class="kpi-pop-row"><span class="st">Source</span><span class="kpi-pop-tagurl">${esc(rep.url||'—')}</span></div>
+    <div class="kpi-pop-subhead">Declared by the manifest</div>
+    <table class="manifest-table">
+      <thead><tr><th class="field">Field</th><th>Declared</th><th>Captured</th><th>Status</th></tr></thead>
+      <tbody>${declaredRows.join('')}</tbody>
+    </table>
+    <div class="kpi-pop-subhead">Declared vs captured</div>
+    <table class="manifest-table">
+      <thead><tr><th class="field">Field</th><th>Declared</th><th>Captured</th><th>Status</th></tr></thead>
+      <tbody>${checkRows.join('')}</tbody>
+    </table>`;
+}
+
+async function runManifestCheck(i){
+  S.manifestCheck=S.manifestCheck||{};
+  const sid=probeSessionId();
+  if(!sid){S.manifestCheck[i]={status:'error',msg:'Session id unknown. Open this session from the bridge dashboard.'};return refreshManifestPopover();}
+  if(S.manifestCheck[i]&&S.manifestCheck[i].status==='loading')return;
+  S.manifestCheck[i]={status:'loading'};
+  refreshManifestPopover();
+  try{
+    const resp=await apiFetch('/api/manifest-check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:sid,manifestIndex:i})});
+    const data=await resp.json().catch(()=>({}));
+    if(!resp.ok||data.status!=='ok'){S.manifestCheck[i]={status:'error',msg:data.message||('HTTP '+resp.status)};}
+    else{S.manifestCheck[i]={status:'ok',report:data};}
+  }catch(err){
+    S.manifestCheck[i]={status:'error',msg:'Bridge not reachable: '+(err&&err.message||err)};
+  }
+  refreshManifestPopover();
+}
+function refreshManifestPopover(){
+  if(activePopType==='manifest'&&kpiPopEl&&kpiPopEl.style.display==='flex'){
+    kpiPopEl.innerHTML=renderManifestPopover();
+    attachPopHandlers('manifest');
+  }
+}
+
+function renderManifestPopover(){
+  const f=manifestFacts();
+  if(!f.refreshes.length&&!f.manifests.length)return '';
+  const t0=S.events[0]?.rel||0;
+  const live=sessionLiveness();
+  const head=`
+    <div class="kpi-pop-head">
+      <div class="kpi-pop-title">Manifest</div>
+      <span style="font-size:0.65rem;color:#8b949e">${esc(live.label)} · ${esc(live.source)}</span>
+    </div>`;
+  const liveBadge=`<span class="st">${esc(live.label)}</span>`;
+
+  const refreshRows=f.refreshes.map(r=>{
+    const win=(r.winStart!=null&&r.winEnd!=null)?`${fmtDur(r.winEnd-r.winStart)} (${r.winStart}→${r.winEnd})`:'not recorded';
+    const bits=[
+      `<span class="st">${esc(r.kind.toLowerCase())}</span>`,
+      `<span>${esc(fmtDur(r.rel-t0))}</span>`,
+      `<span>${r.manifestType?esc(r.manifestType):'<span style="color:#d29922">type not captured</span>'}</span>`,
+      `<span>${r.isLive?'live':'VOD'}</span>`,
+      `<span>${r.periodCount!=null?r.periodCount+' period'+(r.periodCount===1?'':'s'):'period count not captured'}</span>`,
+      `<span>window ${esc(win)}</span>`
+    ];
+    if(r.minUpdate!=null)bits.push(`<span>update every ${esc(fmtDur(r.minUpdate))}</span>`);
+    if(r.tsbDepth!=null)bits.push(`<span>DVR depth ${esc(fmtDur(r.tsbDepth))}</span>`);
+    if(r.gapMs!=null)bits.push(`<span>refreshed after ${esc(fmtDur(r.gapMs))}</span>`);
+    return `<div class="kpi-pop-row">${bits.map(b=>`<span>${b}</span>`).join('')}</div>`;
+  }).join('');
+
+  const manifestRows=f.manifests.map((m,i)=>{
+    const type=/\.m3u8/i.test(m.url)?'HLS':/\.mpd/i.test(m.url)?'DASH':'—';
+    const kindLabel=m.contentKind==='AD'?'ad':'content';
+    const kindColor=m.contentKind==='AD'?'#e3b341':'#7ee787';
+    const checked=S.manifestCheck&&S.manifestCheck[i];
+    return `<div class="manifest-row">
+      <div class="manifest-row-head">
+        <button class="ad-check-btn manifest-check-btn" data-manifest-index="${i}" ${(checked&&checked.status==='loading')?'disabled':''}>
+          ${checked&&checked.status==='loading'?'Fetching…':'Fetch &amp; validate'}
+        </button>
+        <span class="st" style="color:${kindColor}">${esc(kindLabel)}</span>
+        <span class="st">${esc(type)}</span>
+        <span>${esc(fmtDur(m.first-t0))}</span>
+        <span>${m.count} request${m.count===1?'':'s'}</span>
+      </div>
+      <div class="manifest-row-url">${esc(m.url)}</div>
+      ${manifestCheckHtml(i)}
+    </div>`;
+  }).join('');
+
+  const unparsed=f.refreshes.some(r=>r.kind==='CONTENT'&&!r.manifestType);
+  const warn=unparsed?`<div class="row warn">⚠ The content refresh was emitted before the manifest was parsed, so its type, DVR window and update cadence were not captured. The library fix is D9 in the macOS profiler plan.</div>`:'';
+
+  return `${head}
+    <div class="kpi-pop-body">
+      <div class="kpi-pop-subhead">Session</div>
+      <div class="kpi-pop-row">${liveBadge}<span>${esc(live.label)}</span><span>${esc(live.note)}</span></div>
+      ${f.refreshes.length?`<div class="kpi-pop-subhead">Manifest refreshes (${f.refreshes.length})</div>${refreshRows}`:''}
+      ${f.manifests.length?`<div class="kpi-pop-subhead">Manifests requested (${f.manifests.length})</div>${manifestRows}`:''}
+      ${warn}
+    </div>`;
+}
+
+/* Ads popover: one row per ad break and one per AFC skip, in time order. Built only from profiler events.
+   "played" means an ad_start was seen; the SDK sends no ad_end, so completion is never claimed. */
+function renderAdsPopover(){
+  const t0=S.events[0]?.rel||0;
+  const evs=S.events.filter(e=>['ad_break_start','ad_break_end','ad_start','ad_skipped_afc_policy'].includes(e.event));
+  const starts=S.events.filter(e=>e.event==='ad_start');
+  const stalls=S.stalls||[];
+  const breaks=[];
+  let open=null,skipNo=0;
+  for(const e of evs){
+    const d=e.details||{};
+    if(e.event==='ad_break_start'){
+      open={kind:'break',t:e.rel,pos:d.contentTimePosition||'',totalAds:d.totalAds,planned:d.durationMs,ads:0,ended:false};
+      breaks.push(open);
+    }else if(e.event==='ad_start'){
+      if(open&&!open.ended)open.ads++;
+      else{open={kind:'break',t:e.rel,pos:'',totalAds:null,planned:null,ads:1,ended:false,implicit:true};breaks.push(open)}
+    }else if(e.event==='ad_break_end'){
+      if(open&&!open.ended)open.ended=true;
+    }else if(e.event==='ad_skipped_afc_policy'){
+      skipNo++;
+      const prev=[...starts].reverse().find(x=>x.rel<=e.rel);
+      const near=stalls.some(st=>(st.start<=e.rel+10000)&&(st.end>=e.rel-10000));
+      breaks.push({kind:'afc',t:e.rel,n:skipNo,sinceAd:prev?e.rel-prev.rel:null,stall:near});
+    }
+  }
+  const adBreaks=breaks.filter(b=>b.kind==='break');
+  const afc=breaks.length-adBreaks.length;
+  const tags=adTagRequests();
+  if(!adBreaks.length&&!afc&&!tags.length)return '';
+  const posName={PREROLL:'pre-roll',PRE:'pre-roll',MIDROLL:'mid-roll',MID:'mid-roll',POSTROLL:'post-roll',POST:'post-roll'};
+  const cell=(t)=>`<span>${esc(t)}</span>`;
+  const rows=breaks.map(b=>{
+    const at=fmtDur(b.t-t0);
+    if(b.kind==='afc'){
+      const since=b.sinceAd==null?'no ad played before it':`${fmtDur(b.sinceAd)} after the last played ad`;
+      const stall=b.stall?'stall within 10 s':'no stall within 10 s';
+      return `<div class="kpi-pop-row afc"><span class="st">skipped</span>${cell(at)}${cell('AFC skip #'+b.n)}${cell(since)}${cell(stall)}</div>`;
+    }
+    const name=posName[b.pos]||(b.implicit?'ads without a break start':'break');
+    const planned=b.planned?fmtDur(b.planned):'—';
+    const played=b.ads>0;
+    const status=played?'played':'skipped';
+    const ads=played?`${b.ads}${b.totalAds!=null?' of '+b.totalAds:''} ad${b.ads===1?'':'s'} started`:'no ad started';
+    const end=b.implicit?'':(b.ended?'· break ended':'· no break end event');
+    return `<div class="kpi-pop-row ${status}"><span class="st">${status}</span>${cell(at)}${cell(name)}${cell(ads)}${cell('planned '+planned)}${cell(end)}</div>`;
+  }).join('');
+  const tagHtml=tags.map(adTagRowHtml).join('');
+  return `
+    <div class="kpi-pop-head">
+      <div class="kpi-pop-title">Ad breaks</div>
+      <span style="font-size:0.65rem;color:#8b949e">${adBreaks.length} break${adBreaks.length===1?'':'s'} · ${afc} AFC skip${afc===1?'':'s'}</span>
+    </div>
+    <div class="kpi-pop-body">${rows}
+      <div style="font-size:0.66rem;color:#8b949e;margin-top:8px">"played" means an ad started. The SDK sends no ad end, so completion is not known. An AFC skip has no reason in the SDK event: the context shown is what the profiler measured around it.</div>
+      ${tags.length?`<div class="kpi-pop-subhead">Ad tag requests</div>${tagHtml}`:''}
+    </div>`;
+}
+/* One entry per distinct ad tag request in the session (TagRequested carries uriHash and the redacted URL). */
+function adTagRequests(){
+  const seen=new Map();
+  for(const e of S.events){
+    if(e.event!=='TagRequested'||String(e.cat||e.category||'').toUpperCase()!=='ADS')continue;
+    const d=e.details||{};
+    if(typeof d.uriHash!=='string'||!d.uriHash)continue;
+    if(seen.has(d.uriHash)){seen.get(d.uriHash).count++;continue;}
+    seen.set(d.uriHash,{hash:d.uriHash,rel:e.rel,kind:d.kind||'',url:d.uriRedacted||'',count:1});
+  }
+  return [...seen.values()];
+}
+const TAG_KIND_LABEL={vast_or_vmap:'VAST or VMAP',dai_ssai:'DAI / SSAI',unknown:'unknown type'};
+function adTagRowHtml(t){
+  const t0=S.events[0]?.rel||0;
+  const res=S.adCheck&&S.adCheck[t.hash];
+  const kind=TAG_KIND_LABEL[t.kind]||t.kind||'ad tag';
+  const count=t.count>1?` · requested ${t.count}×`:'';
+  return `<div class="kpi-pop-tag">
+    <div class="kpi-pop-tagline"><span class="st">${esc(kind)}</span><span>${esc(fmtDur(t.rel-t0))}</span><span class="kpi-pop-tagurl">${esc(t.url||'(URL not captured)')}${esc(count)}</span></div>
+    <div class="kpi-pop-tagbtns">
+      <button type="button" class="ad-check-btn" data-hash="${esc(t.hash)}" data-mode="vmap" title="Reads the VMAP only. Does not request any VAST or ad server.">check VMAP</button>
+      <button type="button" class="ad-check-btn ad-check-vast" data-hash="${esc(t.hash)}" data-mode="vast" title="Also requests each VAST from the ad server. This can register an ad request on the server side.">⚠ follow VAST</button>
+    </div>
+    ${res?adCheckHtml(res):''}
+    ${res&&res.status==='ok'&&res.body&&res.body.kind==='vmap'&&!res.body.breakIndex&&(res.body.breaks||[]).length?adListHtml(t.hash,res.body.breaks):''}
+  </div>`;
+}
+/* One row per ad break in the VMAP: where it plays, its VAST, and its own fetch button (one request per ad). */
+function adListHtml(hash,breaks){
+  /* Group by ad break (the VMAP time position). Each break is a collapsible list of its ads. */
+  const groups=new Map();
+  breaks.forEach((b,i)=>{
+    const key=b.timeOffset||'-';
+    if(!groups.has(key))groups.set(key,{key,breakType:b.breakType,items:[]});
+    groups.get(key).items.push({b,i});
+  });
+  const html=[...groups.values()].map(g=>{
+    const stateKey=hash+'|'+g.key;
+    const open=S.adGroupOpen&&S.adGroupOpen[stateKey]?' open':'';
+    const rows=g.items.map(({b,i})=>{
+      const target=b.vastUrl?esc(b.vastUrl):(b.inline?'inline ad (in the VMAP)':'no VAST tag');
+      const fetchBtn=b.vastUrl?`<button type="button" class="ad-check-btn ad-check-vast ad-fetch-btn" data-hash="${esc(hash)}" data-index="${i}" title="Requests only this ad's VAST. This can reach the ad server.">⚠ fetch VAST</button>`:'';
+      const res=S.adCheck&&S.adCheck[hash+'#'+i];
+      return `<div class="kpi-pop-adrow">
+        <div class="kpi-pop-tagline"><span class="st">ad ${i+1}</span><span class="kpi-pop-tagurl">${target}</span></div>
+        <div class="kpi-pop-tagbtns">${fetchBtn}</div>
+        ${res?adCheckHtml(res):''}
+      </div>`;
+    }).join('');
+    const where=esc(g.key)+(g.breakType?' · '+esc(g.breakType):'');
+    return `<details class="kpi-pop-group" data-key="${esc(stateKey)}"${open}>
+      <summary>Ad break ${where} · ${g.items.length} ad${g.items.length===1?'':'s'}</summary>${rows}
+    </details>`;
+  }).join('');
+  return `<div class="kpi-pop-subhead">Ad breaks in this VMAP (${groups.size}) · ${breaks.length} ads</div>${html}`;
+}
 function renderTracksPopover(){
   const avail=S.availableTracks||{1:[],2:[],3:[],4:[]};
   const hasAvail=S.hasAvailableTracks;
@@ -1589,8 +2029,8 @@ function parseOperations(evs, fullRange){
 }
 
 const OP_COLORS = {
-  ad_break: '#f78166',
-  ad: '#f78166',
+  ad_break: '#00a888',
+  ad: '#00a888',
   drm_license: '#8957e5',
   drm: '#8957e5',
   authorization: '#58a6ff',
@@ -1600,6 +2040,25 @@ const OP_COLORS = {
   playback: '#3fb950',
   session: '#e3b341'
 };
+
+/* Ad breaks: pre-roll and mid-roll get two shades of one teal family, apart from the DRM/drops orange. */
+/* Ads are one aqua family (pre-roll solid, mid-roll lighter, labelled by text). AFC skips are orange, which reads apart from aqua under colour-blindness. */
+const AD_PRE_COLOR='#00a888',AD_MID_COLOR='#7fd6c4',AD_START_COLOR='#00a888',AD_AFC_COLOR='#e76624';
+function adBreakPosition(op){
+  if(!op||op.operation!=='ad_break')return null;
+  const p=String((op.details&&op.details.contentTimePosition)||'').toUpperCase();
+  return p==='PREROLL'?'PRE':p==='MIDROLL'?'MID':p==='POSTROLL'?'POST':null;
+}
+function adBreakColor(op){
+  const p=adBreakPosition(op);
+  return p==='PRE'?AD_PRE_COLOR:(p==='MID'||p==='POST')?AD_MID_COLOR:null;
+}
+function adBreakLabel(op){
+  const p=adBreakPosition(op);
+  if(!p)return null;
+  const n=(op.details&&op.details.totalAds!=null)?op.details.totalAds+' ads · ':'';
+  return 'ad '+p+' · '+n+fmtDur(op.dur);
+}
 
 function colorForOp(opType, category) {
   const key = String(opType || '').toLowerCase();
@@ -2027,6 +2486,8 @@ function analyse(raw){
   const norm = normaliseSession(raw);
   const evs = norm.events.map((e,i)=>({...e,idx:i,rel:e.rel,timeMs:e.rel,cat:e.cat,category:e.category||e.cat}));
   evs.sort((a,b)=>a.rel-b.rel||a.idx-b.idx);
+  /* idx must equal the position in the sorted list: every lookup is S.events[idx] */
+  evs.forEach((e,i)=>{e.idx=i});
   const t0=evs.length?evs[0].rel:0;
   const full=Math.max(1000,(norm.session?.durationMs||0),evs.length?evs[evs.length-1].rel+500:1000);
 
@@ -2477,11 +2938,25 @@ function computeVRungs(vq, full){
       prev = st;
     }
   }
-  for (let i = 0; i < rungs.length; i++) {
-    rungs[i].end = rungs[i+1]?.t || full || (rungs[i].t + 1000);
-    rungs[i].dur = Math.max(0, rungs[i].end - rungs[i].t);
+  /* Merge consecutive rungs that share the same height (same resolution) so the
+     dropped-frames-per-rung table shows each quality level once, not once per
+     bitrate variant (e.g. 720p@2500 and 720p@1800 collapse into one 720p row). */
+  const merged = [];
+  for (const r of rungs) {
+    const last = merged[merged.length - 1];
+    if (last && last.h != null && r.h != null && last.h === r.h) {
+      /* same resolution — extend the previous rung's span; end/dur recalculated below */
+      last._mergedEnd = r.t;
+    } else {
+      merged.push({...r});
+    }
   }
-  return rungs;
+  for (let i = 0; i < merged.length; i++) {
+    const next = merged[i+1];
+    merged[i].end = next?.t || full || (merged[i].t + 1000);
+    merged[i].dur = Math.max(0, merged[i].end - merged[i].t);
+  }
+  return merged;
 }
 function computeVSwitches(rungs){
   const switches = [];
@@ -2924,6 +3399,46 @@ function computeKpis(ctx){
       s: 'No errors detected',
       cls: 'good',
       type: 'errors'
+    });
+  }
+
+  // Ads card: only when the session has ad events. Ad breaks with no end event are called out.
+  const adStarts=evs.filter(e=>e.event==='ad_break_start').length;
+  const adBreakEnds=evs.filter(e=>e.event==='ad_break_end').length;
+  const adsPlayed=evs.filter(e=>e.event==='ad_start').length;
+  const adAfc=evs.filter(e=>e.event==='ad_skipped_afc_policy').length;
+  if(adStarts||adsPlayed||adAfc){
+    const noEnd=Math.max(0,adStarts-adBreakEnds);
+    const parts=[adsPlayed+' ad'+(adsPlayed===1?'':'s')+' started'];
+    if(adAfc)parts.push(adAfc+' skipped by AFC');
+    if(noEnd)parts.push(noEnd+' with no end event');
+    out.push({
+      v: String(adStarts||adsPlayed),
+      l: 'Ad breaks',
+      s: parts.join(' · '),
+      cls: (noEnd||adAfc)?'warn':'good',
+      type: 'ads'
+    });
+  }
+
+  // Manifest card: the manifest facts the library captured (liveness, type, DVR window,
+  // declared update cadence, period count) and the manifests the session requested.
+  const mFacts=manifestFacts(evs,loads);
+  if(mFacts.refreshes.length||mFacts.manifests.length){
+    const mLive=sessionLiveness(mFacts,evs,ctx.raw);
+    const contentRefresh=mFacts.refreshes.find(r=>r.kind==='CONTENT');
+    const mType=contentRefresh?.manifestType||mFacts.refreshes.find(r=>r.manifestType)?.manifestType||'';
+    const mParts=[];
+    if(mType)mParts.push(mType);
+    if(mFacts.manifests.length)mParts.push(mFacts.manifests.length+' manifest'+(mFacts.manifests.length===1?'':'s'));
+    if(mFacts.refreshes.length)mParts.push(mFacts.refreshes.length+' refresh'+(mFacts.refreshes.length===1?'':'es'));
+    const mNoDvr=contentRefresh&&contentRefresh.winStart==null;
+    out.push({
+      v: mLive.label,
+      l: 'Manifest',
+      s: mParts.join(' · ')+(mLive.source!=='captured'?' · '+mLive.source:'')+(mNoDvr?' · no DVR window':''),
+      cls: (mLive.source==='captured'&&!mNoDvr)?'good':(mNoDvr?'warn':''),
+      type: 'manifest'
     });
   }
 
@@ -3807,7 +4322,8 @@ function buildPanels(){
   });
   stOpsPanel=addPanel('OPERATIONS','paired spans',44,(ctx,W,H)=>{
     const ops=S.operations||[];
-    if(!ops.length){
+    const hasAdMarkers=(S.events||[]).some(e=>e.event==='ad_start'||e.event==='ad_skipped_afc_policy');
+    if(!ops.length&&!hasAdMarkers){
       ctx.fillStyle='#484f58';ctx.font='8px ui-monospace,monospace';ctx.textBaseline='middle';
       ctx.fillText('no paired operations observed (_start / _end events)',4,H/2+1);
       return;
@@ -3819,7 +4335,7 @@ function buildPanels(){
       const r=op.row!=null?op.row:0;
       const y=r*rowHeight+2;
       const h=rowHeight-4;
-      const baseColor=colorForOp(op.operation,op.category);
+      const baseColor=adBreakColor(op)||colorForOp(op.operation,op.category);
       if(op.status==='completed'){
         const x0=xOf(op.start);
         const x1=xOf(op.end);
@@ -3831,22 +4347,30 @@ function buildPanels(){
         ctx.strokeRect(Math.max(0,x0)+0.5,y+0.5,Math.min(W,bw)-1,h-1);
         if(bw>24){
           ctx.fillStyle='#ffffff';ctx.textAlign='left';
-          const labelText=op.operation+' ('+fmtDur(op.dur)+')';
+          const labelText=adBreakLabel(op)||(op.operation+' ('+fmtDur(op.dur)+')');
           ctx.fillText(labelText,Math.max(2,x0+3),y+h/2+0.5);
         }
       }else if(op.status==='incomplete'){
+        /* the SDK sends no ad_end, so an ad span is never "complete": its ad_start diamond marks it instead */
+        if(op.operation==='ad')continue;
         const x0=xOf(op.start);
         const x1=xOf(S.fullRange||op.start+2000);
         if(x1<0||x0>W)continue;
         const bw=Math.max(10,x1-x0);
-        ctx.fillStyle=baseColor+'44';
-        ctx.fillRect(Math.max(0,x0),y,Math.min(W,bw),h);
-        ctx.strokeStyle=baseColor;ctx.setLineDash([4,3]);
-        ctx.strokeRect(Math.max(0,x0)+0.5,y+0.5,Math.min(W,bw)-1,h-1);
+        /* no end event: hatched to the session end, labelled as missing, not as still running */
+        const bx=Math.max(0,x0),bwClip=Math.min(W,bw);
+        ctx.save();
+        ctx.beginPath();ctx.rect(bx,y,bwClip,h);ctx.clip();
+        ctx.fillStyle=baseColor+'22';ctx.fillRect(bx,y,bwClip,h);
+        ctx.strokeStyle=baseColor+'88';ctx.lineWidth=1;
+        for(let k=-h;k<bwClip+h;k+=6){ctx.beginPath();ctx.moveTo(bx+k,y+h);ctx.lineTo(bx+k+h,y);ctx.stroke()}
+        ctx.restore();
+        ctx.strokeStyle=baseColor;ctx.lineWidth=1;ctx.setLineDash([4,3]);
+        ctx.strokeRect(bx+0.5,y+0.5,bwClip-1,h-1);
         ctx.setLineDash([]);
         if(bw>24){
           ctx.fillStyle='#e3b341';ctx.textAlign='left';
-          ctx.fillText('⚡ '+op.operation+' [active]',Math.max(2,x0+3),y+h/2+0.5);
+          ctx.fillText('⚠ '+op.operation+' · no end event',bx+3,y+h/2+0.5);
         }
       }else if(op.status==='unmatched_end'){
         const x1=xOf(op.end);
@@ -3855,6 +4379,25 @@ function buildPanels(){
         ctx.arc(x1,y+h/2,4,0,7);ctx.fill();
         ctx.fillStyle='#ffa198';ctx.textAlign='left';
         ctx.fillText('⚠ '+op.operation+'_end (unmatched)',x1+6,y+h/2+0.5);
+      }
+    }
+    /* Ad starts (diamond, teal) and AFC skips (magenta ⊘) along the top edge. An AFC skip is a point:
+       the SDK sends no AFC start or end, only AD_SKIPPED_AFC_POLICY. */
+    ctx.font='7px ui-monospace,monospace';ctx.textBaseline='middle';ctx.textAlign='left';
+    for(const e of (S.events||[])){
+      if(e.event!=='ad_start'&&e.event!=='ad_skipped_afc_policy')continue;
+      const x=xOf(e.rel);
+      if(x<0||x>W)continue;
+      const cy=7;
+      if(e.event==='ad_start'){
+        ctx.fillStyle=AD_START_COLOR;ctx.beginPath();
+        ctx.moveTo(x,cy-4);ctx.lineTo(x+4,cy);ctx.lineTo(x,cy+4);ctx.lineTo(x-4,cy);ctx.closePath();ctx.fill();
+        const adId=(e.details&&e.details.adId)||'';
+        ctx.fillText('ad '+(e.details&&e.details.sequence!=null?e.details.sequence:'')+' '+String(adId),x+6,cy);
+      }else{
+        ctx.fillStyle=AD_AFC_COLOR;ctx.beginPath();
+        ctx.arc(x,cy,4,0,Math.PI*2);ctx.lineWidth=1;ctx.strokeStyle=AD_AFC_COLOR;ctx.stroke();
+        ctx.fillText('⊘ AFC skip',x+6,cy);
       }
     }
   });
@@ -3996,7 +4539,7 @@ function renderHeader(){
     return m?`${esc(m[1])}<span class="unit">${esc(m[2])}</span>`:esc(text);
   };
   kpisEl.innerHTML=S.kpis.map((k,i)=>{
-    const hasPop = (k.type === 'errors' || k.type === 'quality' || k.type === 'vst');
+    const hasPop = (k.type === 'errors' || k.type === 'quality' || k.type === 'vst' || k.type === 'ads' || k.type === 'manifest');
     const hint = hasPop ? `<span class="pop-hint">details ▾</span>` : '';
     return `<div class="kpi ${k.cls||''}${hasPop ? ' has-pop' : ''}" data-kpi-type="${esc(k.type||'')}" data-kpi-idx="${i}">
       <div class="v" data-full="${esc([k.v,k.s].filter(Boolean).join(' · '))}">${renderKpiValue(k.v)}</div>
@@ -4022,6 +4565,8 @@ function renderHeader(){
         else if(type === 'quality') html = renderQualityPopover();
         else if(type === 'tracks') html = renderTracksPopover();
         else if(type === 'vst') html = renderVstPopover();
+        else if(type === 'ads') html = renderAdsPopover();
+        else if(type === 'manifest') html = renderManifestPopover();
         if(html){
           activePopType = type;
           showKpiPop(kpiEl, html);
@@ -4043,6 +4588,8 @@ function renderHeader(){
           else if(type === 'quality') html = renderQualityPopover();
           else if(type === 'tracks') html = renderTracksPopover();
           else if(type === 'vst') html = renderVstPopover();
+          else if(type === 'ads') html = renderAdsPopover();
+          else if(type === 'manifest') html = renderManifestPopover();
           if(html){
             activePopType = type;
             popPinned = true;
@@ -4359,21 +4906,6 @@ function renderQualityPopover(){
     html += `</div></div>`;
   }
 
-  // Dropped frames per rung: shows whether drops sit on one rung (decoder or device) rather than the network
-  if(rungs.length > 0){
-    const dropEvs = S.events.filter(e => e.event === 'DroppedFrames');
-    html += `<div style="margin-top:10px">
-      <div style="font-size:0.65rem;font-weight:700;color:#8b949e;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px">Dropped frames per rung</div>
-      <table class="ql-table"><thead><tr><th>Rung</th><th>Time played</th><th>Dropped</th><th>Drops / s</th></tr></thead><tbody>`;
-    for(const r of rungs){
-      const n = dropEvs.filter(e => e.rel >= r.t && e.rel < r.end).reduce((a, e) => a + (e.details?.count || 0), 0);
-      const secs = (r.dur || 0) / 1000;
-      const rate = secs > 0 ? n / secs : 0;
-      html += `<tr><td><b>${r.h ? r.h + 'p' : 'Video'}</b> <span style="font-size:0.62rem;color:#8b949e">${fmtKbpsInt(r.kbps)}</span></td><td>${fmtDur(r.dur)}</td><td>${n}</td><td style="color:${rate >= 1 ? '#ffa198' : '#7ee787'}">${rate.toFixed(2)}</td></tr>`;
-    }
-    html += `</tbody></table></div>`;
-  }
-
   // Switches / Rungs table
   html += `
     <div>
@@ -4439,6 +4971,35 @@ function renderQualityPopover(){
   }
 
   html += `</tbody></table></div>`;
+
+  // Dropped frames per quality: combines ALL blocks of the same resolution
+  // into one row, no matter where they appear in the session.
+  if(rungs.length > 0){
+    const dropEvs = S.events.filter(e => e.event === 'DroppedFrames');
+    const byHeight = new Map();
+    for(const r of rungs){
+      const h = r.h || 0;
+      if(!byHeight.has(h)){
+        byHeight.set(h, {h, dur:0, drops:0, kbps:0});
+      }
+      const entry = byHeight.get(h);
+      entry.dur += (r.dur || 0);
+      entry.kbps = r.kbps;
+      const n = dropEvs.filter(e => e.rel >= r.t && e.rel < r.end).reduce((a, e) => a + (e.details?.count || 0), 0);
+      entry.drops += n;
+    }
+    const heightRows = [...byHeight.values()].sort((a,b)=>a.h-b.h);
+    html += `<div style="margin-top:10px">
+      <div style="font-size:0.65rem;font-weight:700;color:#8b949e;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:6px">Dropped frames per quality</div>
+      <table class="ql-table"><thead><tr><th>Quality</th><th>Time played</th><th>Dropped</th><th>Drops / s</th></tr></thead><tbody>`;
+    for(const entry of heightRows){
+      const secs = entry.dur / 1000;
+      const rate = secs > 0 ? entry.drops / secs : 0;
+      const label = entry.h ? entry.h + 'p' : 'Video';
+      html += `<tr><td><b>${label}</b> <span style="font-size:0.62rem;color:#8b949e">${fmtKbpsInt(entry.kbps)}</span></td><td>${fmtDur(entry.dur)}</td><td>${entry.drops}</td><td style="color:${rate >= 1 ? '#ffa198' : '#7ee787'}">${rate.toFixed(2)}</td></tr>`;
+    }
+    html += `</tbody></table></div>`;
+  }
 
   if(audioTracks.length > 0){
     const a = audioTracks[0];
@@ -4628,6 +5189,18 @@ function renderVstPopover(){
 
 function attachPopHandlers(type){
   if(!kpiPopEl) return;
+  kpiPopEl.querySelectorAll('.manifest-check-btn').forEach(btn=>{
+    btn.onclick=ev=>{ev.stopPropagation();popPinned=true;runManifestCheck(+btn.dataset.manifestIndex);};
+  });
+  kpiPopEl.querySelectorAll('.ad-check-btn:not(.ad-fetch-btn):not(.manifest-check-btn)').forEach(btn=>{
+    btn.onclick=ev=>{ev.stopPropagation();popPinned=true;runAdCheck(btn.dataset.hash,btn.dataset.mode==='vast');};
+  });
+  kpiPopEl.querySelectorAll('details.kpi-pop-group').forEach(d=>{
+    d.addEventListener('toggle',()=>{S.adGroupOpen=S.adGroupOpen||{};S.adGroupOpen[d.dataset.key]=d.open;});
+  });
+  kpiPopEl.querySelectorAll('.ad-fetch-btn').forEach(btn=>{
+    btn.onclick=ev=>{ev.stopPropagation();popPinned=true;runAdFetch(btn.dataset.hash,+btn.dataset.index);};
+  });
   const btnAll = $('btnPopViewAllErrors');
   if(btnAll){
     btnAll.onclick = () => {
@@ -4801,6 +5374,15 @@ function onClick(ev){
   const r=cv.getBoundingClientRect();const x=ev.clientX-r.left,y=ev.clientY-r.top;
   const t=S.view.v0+(x/r.width)*(S.view.v1-S.view.v0);
   if(p===stOpsPanel){
+    /* top-edge markers (ad starts, AFC skips) sit above the spans, so they win the click */
+    if(y<=14){
+      let best=null,bd=10;
+      for(const e of (S.events||[])){
+        if(e.event!=='ad_start'&&e.event!=='ad_skipped_afc_policy')continue;
+        const d=Math.abs(xOf(e.rel)-x);if(d<bd){bd=d;best=e}
+      }
+      if(best){select({type:'event',idx:best.idx});return}
+    }
     const op=opAt(t,y,p.canvas._h);
     if(op){select({type:'operation',idx:S.operations.indexOf(op)});return}
   }
@@ -4961,6 +5543,22 @@ function humanDetail(d,evtName){
   }
   return o;
 }
+/* One plain-language line for an ad event, shown above its raw fields. Empty for other events. */
+function adEventSummary(e,baseT){
+  const d=e.details||{};
+  const at=fmtDur(e.rel-baseT);
+  const pos={PRE:'pre-roll',PREROLL:'pre-roll',MID:'mid-roll',MIDROLL:'mid-roll',POST:'post-roll',POSTROLL:'post-roll'}[String(d.contentTimePosition||'').toUpperCase()]||'ad';
+  if(e.event==='ad_break_start'){
+    const n=d.totalAds!=null?d.totalAds:'?';
+    return `${pos[0].toUpperCase()+pos.slice(1)} break starts at ${at}: ${n} ad${n===1?'':'s'}${d.durationMs?`, planned ${fmtDur(d.durationMs)}`:''}.`;
+  }
+  if(e.event==='ad_start'){
+    return `Ad ${d.sequence!=null?d.sequence:''} starts at ${at}${d.durationMs?` (${fmtDur(d.durationMs)})`:''}${d.isSkippable?', skippable':''}.`.replace('Ad  ','Ad ');
+  }
+  if(e.event==='ad_break_end')return `Ad break ends at ${at}.`;
+  if(e.event==='ad_skipped_afc_policy')return `Ad break skipped at ${at} by ad frequency control (AFC). No ad start was recorded for it. The SDK sends no reason.`;
+  return '';
+}
 function updateDrawer(){
   const sel=S.sel;
   if(!sel){drawer.classList.remove('open');return}
@@ -4970,7 +5568,8 @@ function updateDrawer(){
     const e=S.events[sel.idx];
     drawerTitle.textContent=e.event||'Event';
     const d=e.details||{};
-    let html=`<div class="dw"><h4>event</h4>${drawerRows([['category',e.cat.toUpperCase()],['event',e.event],['time',fmtDur(e.rel-baseT)],['thread',e.thread||'main'],['duration',e.duration?fmtDur(e.duration):'—']])}`;
+    const adLine=adEventSummary(e,baseT);
+    let html=`<div class="dw">${adLine?`<div class="note ${e.event==='ad_skipped_afc_policy'?'warn':'good'}" style="margin-bottom:8px">${esc(adLine)}</div>`:''}<h4>event</h4>${drawerRows([['category',e.cat.toUpperCase()],['event',e.event],['time',fmtDur(e.rel-baseT)],['thread',e.thread||'main'],['duration',e.duration?fmtDur(e.duration):'—']])}<button type="button" class="ql-btn-jump" style="margin:8px 0" onclick="zoomToEvent(${sel.idx})">Zoom to ±2.5 s ➔</button>`;
     const pairedOp = (S.operations || []).find(o => (o.startIdx === sel.idx || o.endIdx === sel.idx));
     if (pairedOp) {
       const isStart = pairedOp.startIdx === sel.idx;
@@ -5293,6 +5892,34 @@ function zoomAt(factor,cx){
   const t=S.view.v0+r*ratio;
   setView(t-nr*ratio,t+nr*(1-ratio));
 }
+/* Ad events a user jumps between with the ad buttons or [ and ]. */
+const AD_JUMP_EVENTS=['ad_break_start','ad_start','ad_skipped_afc_policy'];
+/* Zoom so the event sits in the middle of a window of ±half ms, and select it. */
+function zoomToEvent(idx,half){
+  const e=S.events[idx];if(!e)return;
+  const h=half||2500;
+  setView(e.rel-h,e.rel+h);
+  select({type:'event',idx});
+}
+/* dir>0 = next ad event after the view centre, dir<0 = previous. */
+function jumpAd(dir){
+  const list=S.events.filter(e=>AD_JUMP_EVENTS.includes(e.event));
+  if(!list.length){flashStatus('No ad events in this session');return}
+  const c=(S.view.v0+S.view.v1)/2;
+  let target=null;
+  if(dir>0)target=list.find(e=>e.rel>c+200)||null;
+  else for(let i=list.length-1;i>=0;i--){if(list[i].rel<c-200){target=list[i];break}}
+  if(!target){flashStatus(dir>0?'No later ad event':'No earlier ad event');return}
+  zoomToEvent(target.idx,2500);
+}
+/* Shows a short message in the status line, then restores the normal text. */
+function flashStatus(msg){
+  const el=$('statLeft');if(!el)return;
+  if(S._flashBase==null)S._flashBase=el.textContent;
+  el.textContent=msg;
+  clearTimeout(S._flashT);
+  S._flashT=setTimeout(()=>{el.textContent=S._flashBase;S._flashBase=null},2600);
+}
 function startReplay(){
   if(S.playing){stopReplay();return}
   S.playing=true;$('btnReplay').textContent='⏸ Stop';$('btnReplay').classList.add('on');
@@ -5367,10 +5994,19 @@ function renderTable(){
       if(typeof v==='object')return k+': '+JSON.stringify(v).slice(0,80);
       return k+': '+v;
     }).filter(Boolean).join(' · ');
-    return `<tr data-i="${e.idx}"><td class="time">${e.rel.toFixed(0)}</td><td class="cat td-cat-${CAT_ORDER.indexOf(e.cat)}">${e.cat.toUpperCase()}</td><td class="evt">${esc(e.event)}</td><td>${e.thread||'main'}</td><td class="det">${esc(det)}</td></tr>`;
+    /* ad tag rows get a "check ad" button; the result is a row under it (plan 16, T5) */
+    const hash=(String(e.cat||e.category||'').toUpperCase()==='ADS'&&e.event==='TagRequested'&&typeof d.uriHash==='string'&&d.uriHash)?d.uriHash:null;
+    const btn=hash?` <button type="button" class="ad-check-btn" data-hash="${esc(hash)}" data-mode="vmap" title="Reads the VMAP only. Does not request any VAST or ad server." style="font-size:.72rem;margin-left:6px">check VMAP</button> <button type="button" class="ad-check-btn ad-check-vast" data-hash="${esc(hash)}" data-mode="vast" title="Also requests each VAST from the ad server. This can register an ad request on the server side." style="font-size:.72rem;margin-left:4px">⚠ follow VAST</button>`:'';
+    const mainRow=`<tr data-i="${e.idx}"><td class="time">${e.rel.toFixed(0)}</td><td class="cat td-cat-${CAT_ORDER.indexOf(e.cat)}">${e.cat.toUpperCase()}</td><td class="evt">${esc(e.event)}</td><td>${e.thread||'main'}</td><td class="det">${esc(det)}${btn}</td></tr>`;
+    const res=hash&&S.adCheck&&S.adCheck[hash];
+    return mainRow+(res?`<tr class="adcheck-row"><td colspan="5">${adCheckHtml(res)}</td></tr>`:'');
   }).join('');
   tableEl.querySelectorAll('th').forEach(th=>{
     th.onclick=()=>{if(S.tableSort.key===th.dataset.k)S.tableSort.dir*=-1;else S.tableSort={key:th.dataset.k,dir:1};renderTable()};
+  });
+  tableEl.querySelectorAll('.ad-check-btn').forEach(btn=>{
+    /* stop here so the row's own click (which jumps the timeline) does not fire */
+    btn.onclick=ev=>{ev.stopPropagation();runAdCheck(btn.dataset.hash,btn.dataset.mode==='vast');};
   });
   tableEl.querySelectorAll('tr[data-i]').forEach(tr=>{
     tr.onclick=()=>{
@@ -5382,6 +6018,126 @@ function renderTable(){
     };
   });
 }
+/* ── Ad tag check (plan 16, T5): POST /api/ad-check with the session id and the tag's uriHash.
+   The bridge reads the URL from the session. Only the result is shown; query strings are never shown. ── */
+function adCheckHtml(res){
+  if(res.status==='loading')return '<span class="adcheck-msg" role="status" aria-busy="true">Checking ad tag…</span>';
+  if(res.status==='error')return '<span class="res-bad" role="status">'+esc(res.msg)+'</span>';
+  const r=res.body||{};
+  const label=r.breakIndex!=null?'Ad '+(r.breakIndex+1)+' · VAST':(r.kind==='vast'?'VAST tag':'VMAP');
+  const head='<div class="adcheck-head"><b>'+esc(label)+'</b> · '+esc(r.tag||'')+(r.tagStatus!=null?' · HTTP '+esc(r.tagStatus):'')+'</div>';
+  const rep=r.report;
+  if(!rep){
+    /* a plain VAST tag, or a tag that failed before any break was read */
+    const chain=(r.breaks&&r.breaks[0]&&r.breaks[0].chain)||[];
+    const fetchErr=r.error?'<div class="adcheck-banner"><span class="adcheck-badge failed">FETCH FAILED</span><span>'+esc(r.tagStatus!=null?'HTTP '+r.tagStatus+': ':'')+esc(r.error)+'</span></div>':'';
+    return '<div class="adcheck">'+head+fetchErr+adCheckChainHtml(chain)+'</div>';
+  }
+  return '<div class="adcheck">'+head+adCheckStatusHtml(r,rep)+adCheckCountsHtml(rep)+adCheckGroupsHtml(rep)+'</div>';
+}
+/* Verdict banner: a text badge first, so the meaning never depends on colour alone. */
+function adCheckStatusHtml(r,rep){
+  const v=rep.verdict;
+  const label={ok:'OK',partial:'PARTIAL',failed:'FAILED',vmap:'VMAP ONLY'}[v]||'UNKNOWN';
+  let text;
+  if(v==='vmap'){
+    text='Read the VMAP: '+rep.breaksRead+' of '+rep.breaksInVmap+' ads. No VAST was requested, so ad servers were not contacted. Use "fetch VAST" on one ad, or "follow VAST" for all of them.';
+  }else if(v==='ok'){
+    text='All '+rep.breaksRead+' breaks checked. '+rep.withAds+' have ads.';
+  }else if(v==='partial'){
+    text='Checked '+rep.checked+' of '+rep.breaksInVmap+' ad breaks. '+rep.notChecked+' were not checked because the check stops after '+rep.maxFetches+' requests, so they are unknown, not broken. '+rep.errors+' had errors.';
+    if(rep.breaksRead<rep.breaksInVmap)text+=' The VMAP lists '+rep.breaksInVmap+' breaks; only the first '+rep.maxBreaks+' are read.';
+  }else{
+    text=r.error?String(r.error):'No break in this VMAP has ads.';
+  }
+  return '<div class="adcheck-banner" role="status"><span class="adcheck-badge '+esc(v)+'">'+esc(label)+'</span><span>'+esc(text)+'</span></div>';
+}
+function adCheckCountsHtml(rep){
+  const chips=[
+    rep.breaksInVmap+' ads in VMAP',
+    rep.breaksRead+' read',
+    rep.withAds+' with ads',
+    rep.notChecked+' not checked',
+    rep.errors+' errors',
+    rep.uniqueVastUrls+' unique VAST URL'+(rep.uniqueVastUrls===1?'':'s'),
+    rep.fetchesUsed+' / '+rep.maxFetches+' fetches'
+  ];
+  return '<div class="adcheck-counts">'+chips.map(c=>'<span>'+esc(c)+'</span>').join('')+'</div>';
+}
+function adCheckPositionResult(p){
+  if(p.inline===p.breaks)return {text:'Inline (not verified)',cls:'res-muted'};
+  if(p.notChecked===p.breaks)return {text:'Not checked',cls:'res-partial'};
+  if(p.errors>0)return {text:'Error',cls:'res-bad'};
+  if(p.withAds===p.breaks)return {text:'OK',cls:'res-ok'};
+  if(p.withAds===0)return {text:'No ads',cls:'res-partial'};
+  return {text:'Partial',cls:'res-partial'};
+}
+/* One row per VMAP time position. The details list each break's tag (host and path) and its chain. */
+function adCheckGroupsHtml(rep){
+  const rows=(rep.positions||[]).map((p,i)=>{
+    const res=adCheckPositionResult(p);
+    const cell=v=>v==null?'—':esc(v);
+    const detail=(p.chains||[]).map((chain,k)=>
+      '<div class="adcheck-step">ad '+(k+1)+' · '+esc(p.tags[k]||'')+'</div>'+adCheckChainHtml(chain)
+    ).join('');
+    return '<tr>'
+      +'<td>'+esc(p.position)+(p.breakType?' <span class="res-muted">'+esc(p.breakType)+'</span>':'')+'</td>'
+      +'<td>'+cell(p.breaks)+'</td>'
+      +'<td>'+cell(p.withAds)+'</td>'
+      +'<td>'+cell(p.notChecked)+'</td>'
+      +'<td>'+cell(p.errors)+'</td>'
+      +'<td>'+cell(p.ads)+'</td>'
+      +'<td>'+cell(p.mediaFiles)+'</td>'
+      +'<td class="'+res.cls+'">'+esc(res.text)+'</td>'
+      +'</tr>'
+      +'<tr><td colspan="8"><details><summary>Breaks and chain (position '+esc(p.position)+')</summary>'+detail+'</details></td></tr>';
+  }).join('');
+  return '<table><thead><tr><th>VMAP position</th><th>Ads in VMAP</th><th>With ads</th><th>Not checked</th><th>Errors</th><th>Ads (VAST)</th><th>Media</th><th>Result</th></tr></thead><tbody>'+rows+'</tbody></table>';
+}
+/* One line per chain step. Shows host and path only; tracking URLs are never fetched or shown. */
+function adCheckChainHtml(chain){
+  const out=[];
+  for(const s of (chain||[])){
+    const bits=[];
+    if(s.status!=null)bits.push('HTTP '+esc(s.status));
+    if(s.parsed){bits.push('VAST '+esc(s.version||'?'));if(s.isWrapper)bits.push('wrapper');bits.push('ads '+esc(s.ads));bits.push('media '+esc(s.mediaFiles));}
+    if(s.limit)bits.push('<span class="res-partial">not checked: fetch limit</span>');
+    else if(s.error)bits.push('<span class="res-bad">'+esc(s.error)+'</span>');
+    out.push('<div class="adcheck-step">↳ '+esc(s.url||'')+(bits.length?' · '+bits.join(' · '):'')+'</div>');
+  }
+  return out.join('')||'<div class="adcheck-step">no steps</div>';
+}
+/* Re-draws the events table and, when the Ads card popover is open, the popover, so the check result appears in the card. */
+function refreshCheckViews(){
+  renderTable();
+  if(activePopType==='ads'&&kpiPopEl&&kpiPopEl.style.display==='flex'){
+    kpiPopEl.innerHTML=renderAdsPopover();
+    attachPopHandlers('ads');
+  }
+}
+/* Posts one ad check. key is where the result is kept: the tag hash, or hash#index for one ad. */
+async function postAdCheck(key,payload){
+  S.adCheck=S.adCheck||{};
+  const sid=probeSessionId();
+  if(!sid){S.adCheck[key]={status:'error',msg:'Session id unknown. Open this session from the bridge dashboard.'};return refreshCheckViews();}
+  if(S.adCheck[key]&&S.adCheck[key].status==='loading')return;
+  S.adCheck[key]={status:'loading'};
+  refreshCheckViews();
+  try{
+    const resp=await apiFetch('/api/ad-check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:sid,...payload})});
+    const body=await resp.json().catch(()=>null);
+    if(!body)throw new Error('Needs the live bridge. Open this dashboard from the bridge (port 9091).');
+    if(body.status!=='ok')throw new Error(body.message||('HTTP '+resp.status));
+    S.adCheck[key]={status:'ok',body};
+  }catch(err){
+    S.adCheck[key]={status:'error',msg:String(err&&err.message||err)};
+  }
+  refreshCheckViews();
+}
+/* VMAP check (no VAST) or, with followVast, every ad's VAST. */
+function runAdCheck(hash,followVast){return postAdCheck(hash,{uriHash:hash,followVast:!!followVast});}
+/* One ad: only that ad's VAST is requested. */
+function runAdFetch(hash,index){return postAdCheck(hash+'#'+index,{uriHash:hash,breakIndex:index});}
 let currentCsvContent = '';
 function exportCsv(){
   if(!S.events || !S.events.length){
@@ -5455,7 +6211,7 @@ function saveSessionProfiler(){
 
   // Persist to server disk
   try{
-    fetch('/save-session', {
+    apiFetch('/save-session', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(data)
@@ -5473,7 +6229,7 @@ function autoSaveProfilerSession(reason='auto'){
     if(!data.session.id) {
       data.session.id = 'auto_' + new Date().toISOString().replace(/[:.]/g,'-');
     }
-    fetch('/save-session', {
+    apiFetch('/save-session', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(data)
@@ -5493,7 +6249,12 @@ stackEl.addEventListener('mouseleave',()=>{S.hoverT=null;S.hoverEvt=null;S.hover
 stackEl.addEventListener('mousedown',e=>{if(e.button!==0)return;dragging=true;lastX=e.clientX;e.preventDefault();hideTip()});
 window.addEventListener('mouseup',()=>{if(dragging){dragging=false;S.hoverT=null;redraw()}});
 stackEl.addEventListener('dblclick',()=>setView(0,tlHomeEnd(S.events,S.fullRange)));
+/* Plain wheel scrolls the page. Ctrl/⌘ + wheel (also trackpad pinch) zooms. */
 stackEl.addEventListener('wheel',e=>{
+  if(!(e.ctrlKey||e.metaKey)){
+    if(!S.wheelHintShown){S.wheelHintShown=true;flashStatus('Hold Ctrl / ⌘ and scroll to zoom')}
+    return;
+  }
   e.preventDefault();
   const r=e.target.getBoundingClientRect();
   const cx=e.clientX-r.left;
@@ -5543,7 +6304,11 @@ document.addEventListener('keydown',e=>{
   else if(e.key==='+'||e.key==='=')zoomAt(0.8,allCanvasW()/2);
   else if(e.key==='-')zoomAt(1.25,allCanvasW()/2);
   else if(e.key==='0')setView(0,tlHomeEnd(S.events,S.fullRange));
+  else if(e.key===']')jumpAd(1);
+  else if(e.key==='[')jumpAd(-1);
 });
+$('btnAdNext').onclick=()=>jumpAd(1);
+$('btnAdPrev').onclick=()=>jumpAd(-1);
 
 $('btnReset').onclick=()=>{stopReplay();setView(0,tlHomeEnd(S.events,S.fullRange));select(null)};
 $('btnZoomIn').onclick=()=>zoomAt(0.6,allCanvasW()/2);
@@ -5785,6 +6550,8 @@ function bootstrap(raw){
   renderDiagnosis();
   buildDeviceReport();
   renderDeviceReport();
+  /* ads are the main reason to open a session: show the Operations lane without a toggle */
+  TL.detail = (S.events||[]).some(e=>e.event==='ad_break_start'||e.event==='ad_start'||e.event==='ad_skipped_afc_policy');
   tlRefresh();
   layoutPanels();
   setView(0,tlHomeEnd(S.events,S.fullRange));
@@ -5832,7 +6599,7 @@ try{
     let target=null;
     try{const u=new URL(rawFile,location.href);if(u.origin===location.origin&&u.pathname.startsWith('/uploads/'))target=u.pathname+u.search}catch(e){}
     if(!target){showFileError(rawFile,'only session files under /uploads/ on this bridge can be opened from a link');}
-    else fetch(target).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}).then(data=>{bootstrap(data);maybeAutoLive();}).catch(err=>{console.error('Failed to load ?file=:',err);showFileError(rawFile,String(err&&err.message||err));});
+    else apiFetch(target).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}).then(data=>{bootstrap(data);maybeAutoLive();}).catch(err=>{console.error('Failed to load ?file=:',err);showFileError(rawFile,String(err&&err.message||err));});
   }else if(params.get('live')==='1'){
     ensureLiveSession();
     setLive(true);
