@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>ExoPlayer Profiler v4</title>
     <link rel="icon" type="image/png" href="/favicon.png" />
+<script>
+/* Theme + accent from the picker, applied before first paint so there is no flash. */
+(function(){var t='classic',a='blue';
+  try{var s=localStorage.getItem('exo_profiler_theme');if(s==='kiln'||s==='classic')t=s;}catch(e){}
+  try{var c=localStorage.getItem('exo_profiler_accent');if(c==='blue'||c==='orange')a=c;}catch(e){}
+  var d=document.documentElement;d.dataset.theme=t;d.dataset.accent=a;})();
+</script>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 :root{
@@ -565,6 +572,374 @@ tr:hover td{background:#1a1d24}
 .adcheck details{margin-top:2px} .adcheck details summary{cursor:pointer;color:var(--muted)}
 .adcheck-step{font-family:ui-monospace,monospace;font-size:.68rem;color:var(--muted);margin:2px 0 2px 10px}
 .adcheck-msg{color:var(--muted)}
+/* theme picker: two small segmented groups in the header; the colour group shows only under Kiln */
+.theme-pick{display:inline-flex;align-items:stretch}
+.theme-pick button{border-radius:0}
+.theme-pick button+button{margin-left:-1px}
+.theme-pick button:first-child{border-radius:9px 0 0 9px}
+.theme-pick button:last-child{border-radius:0 9px 9px 0}
+.theme-pick button.on{position:relative;z-index:1}
+html:not([data-theme="kiln"]) .accent-pick{display:none}
+</style>
+<style id="themeKiln">
+/* ==================================================================
+   theme-p4-kiln3.css  ->  <html data-theme="kiln" data-accent="blue|orange">
+   target: dashboard/exoplayer_profiler_v4.html
+   The bridge serves only the page HTML, not this folder, so the page carries an inline copy of
+   this file in <style id="themeKiln">. Edit here, then paste the same text into that block.
+   Kiln v3: warm clay-black ground, glazed with one accent. Blue (cobalt glaze) is the default;
+   orange is used only when data-accent="orange", and only where the accent goes.
+   Signature: the notch. A card that opens something has its top-right corner cut away with one
+   10px radius, and its control sits in the cut. On hover the cut's stroke takes the accent.
+   Type: Avenir Next. Numerals Demi Bold, neutral; status lives in the glyph
+   (ring+tick good, triangle+! warning, square+x bad, diamond accent).
+   Status hues never move with the accent: warning is yellow-amber, bad is rose.
+   ================================================================== */
+[data-theme="kiln"], [data-theme="kiln"][data-accent="blue"]{
+  --font-body:"Avenir Next","Avenir","Nunito Sans","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+  --font-display:"Avenir Next","Avenir","Nunito Sans","Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;
+  --font-num:"Avenir Next","Avenir","Nunito Sans","Segoe UI",system-ui,sans-serif; --num-weight:600; --num-track:-.03em;
+  --num-size:clamp(1.75rem,2.35vw,2.5rem); --num-size-long:clamp(1.25rem,1.6vw,1.6rem); --num-size-device:clamp(1.1rem,1.3vw,1.3rem); --num-lh:1.04;
+  --bg:#0e0c0a; --panel:#1a1714; --panel2:#13110f; --line:#2c2723; --line2:#3d3630; --line3:#5c4f44;
+  --text:#f7f1ea; --muted:#bfb3a7; --faint:#a99e93;
+  /* status: fixed, independent of the accent */
+  --red:#ff8291; --amber:#f2d45c; --green:#9edaa4; --purple:#c9adff; --info:#a9c6ff;
+  --on-amber:#2a1f00; --on-red:#2c0710;
+  --warn-soft:#2b2714; --bad-soft:#2f1a1d; --info-soft:#1d2231; --good-soft:#1a271c;
+  /* accent: blue (default) */
+  --accent:#5b8dff; --accent-text:#8eb1ff; --accent-ring:rgba(91,141,255,.55); --accent-soft:rgba(91,141,255,.14);
+  --accent-fill:linear-gradient(180deg,#3567e8,#2c5ad8); --accent-ink:#ffffff;
+  --accent-shadow:0 4px 14px -6px rgba(53,103,232,.75),inset 0 1px 0 rgba(255,255,255,.22);
+  /* surfaces */
+  --page-bg:radial-gradient(1100px 520px at 6% -14%,rgba(255,236,214,.045),transparent 62%),#0e0c0a;
+  --header-bg:rgba(14,12,10,.86); --header-shadow:none;
+  --card:linear-gradient(180deg,#1c1916 0%,#161411 100%); --card-solid:#1a1714; --well:#110f0d; --sheet:#1a1714;
+  --card-inset:inset 0 1px 0 rgba(255,236,214,.05); --card-shadow:var(--card-inset);
+  --r-card:12px; --r-card2:10px; --btn-r:8px; --btn-r-sm:6px;
+  --btn:#1f1b18; --btn-hover:#29241f; --chip-bg:#171411;
+  --hint-bg:#221e1a; --hint-shadow:inset 0 1px 0 rgba(255,236,214,.07);
+  --notch-line:#2c2723;
+  --notch-hot:radial-gradient(130px 64px at calc(100% - 44px) 18px,var(--accent) 0%,color-mix(in srgb,var(--accent) 45%,transparent) 42%,transparent 78%),var(--line3);
+  --notch-hot-sm:radial-gradient(80px 56px at calc(100% - 18px) 18px,var(--accent) 0%,color-mix(in srgb,var(--accent) 45%,transparent) 42%,transparent 80%),var(--line3);
+  --num:#f7f1ea; --num-good:#f7f1ea; --num-warn:#f7f1ea; --num-bad:#f7f1ea; --num-acc:#f7f1ea;
+  --stack-bg:#171411; --stack-line:#2c2723; --plabel-bg:#191613; --plabel-text:#c9bdb0; --plabel-sub:#a99e93;
+  --stack-shadow:var(--card-inset);
+  --dock-bg:rgba(26,23,20,.92); --dock-shadow:0 18px 40px -12px rgba(0,0,0,.75),inset 0 1px 0 rgba(255,236,214,.06);
+  --pop-shadow:0 24px 60px -16px rgba(0,0,0,.85),inset 0 1px 0 rgba(255,236,214,.05);
+  --scrim:rgba(6,5,4,.78);
+  /* timeline canvas: the page's JS reads these --tl-* values when data-theme="kiln" (plain colours only,
+     canvas cannot resolve var() or color-mix). Series colours stay as drawn; only the plot chrome moves. */
+  --tl-bg:#12100e; --tl-grid:rgba(255,236,214,.045); --tl-grid2:rgba(255,236,214,.06); --tl-grid3:rgba(255,236,214,.05);
+  --tl-row:rgba(255,236,214,.025); --tl-row2:rgba(255,236,214,.02); --tl-row-line:rgba(255,236,214,.04); --tl-band:rgba(26,23,20,.85);
+  --tl-dim:#6f655b; --tl-faint:#8c8176; --tl-muted:#a99e93; --tl-text:#d6cabd;
+  --tl-mini-bg:#110f0d; --tl-mini-line:#3d3630;
+  --tl-hover:rgba(91,141,255,.07); --tl-hover-line:rgba(91,141,255,.45); --tl-mini-fill:rgba(91,141,255,.12); --tl-mini-view:rgba(91,141,255,.10);
+}
+/* accent: orange, only when chosen */
+[data-theme="kiln"][data-accent="orange"]{
+  --accent:#ff9450; --accent-text:#ffa76c; --accent-ring:rgba(255,148,80,.55); --accent-soft:rgba(255,148,80,.14);
+  --accent-fill:linear-gradient(180deg,#ffa363,#f47e35); --accent-ink:#1d0e03;
+  --accent-shadow:0 4px 14px -6px rgba(255,124,51,.7),inset 0 1px 0 rgba(255,255,255,.3);
+  --tl-hover:rgba(255,148,80,.07); --tl-hover-line:rgba(255,148,80,.45); --tl-mini-fill:rgba(255,148,80,.12); --tl-mini-view:rgba(255,148,80,.10);
+}
+
+/* ---------- 1. page vars the v4 page already reads (so inline var(--x) follows the theme) ---------- */
+[data-theme="kiln"]{ color-scheme:dark; font-family:var(--font-body); }
+[data-theme="kiln"], [data-theme="kiln"] body{ background:var(--page-bg); color:var(--text); font-family:var(--font-body); }
+[data-theme="kiln"] body{ background-attachment:fixed; -webkit-font-smoothing:antialiased; }
+[data-theme="kiln"] #app{ gap:16px; padding:0 28px 36px; }
+[data-theme="kiln"] ::selection{ background:var(--accent-soft); color:var(--text); }
+[data-theme="kiln"] ::-webkit-scrollbar-track{ background:transparent; }
+[data-theme="kiln"] ::-webkit-scrollbar-thumb{ background:var(--line2); border-radius:6px; }
+[data-theme="kiln"] input{ caret-color:var(--accent); }
+
+/* ---------- 2. header ---------- */
+[data-theme="kiln"] #header{ background:var(--header-bg); border:0; border-bottom:1px solid var(--line); box-shadow:var(--header-shadow);
+  backdrop-filter:blur(22px) saturate(150%); -webkit-backdrop-filter:blur(22px) saturate(150%); margin:0 -28px; padding:14px 30px; }
+[data-theme="kiln"] #header .ttl{ font-family:var(--font-display); font-size:1.22rem; font-weight:700; letter-spacing:-.02em; color:var(--text); }
+[data-theme="kiln"] #header .ttl small{ background:var(--accent-soft); color:var(--accent-text); border-radius:999px; padding:3px 9px; font-weight:700; }
+[data-theme="kiln"] #meta{ color:var(--muted); font-size:.78rem; }
+[data-theme="kiln"] #meta b{ color:var(--text); font-weight:600; }
+[data-theme="kiln"] #meta code{ color:var(--muted) !important; }
+[data-theme="kiln"] #meta span[style*="border-radius:999px"]{ border-color:var(--line2) !important; color:var(--muted) !important; background:var(--chip-bg); }
+[data-theme="kiln"] #copyIdBtn{ background:var(--btn) !important; border-color:var(--line2) !important; color:var(--text) !important; border-radius:999px !important; min-height:0; }
+[data-theme="kiln"] #sessionPicker{ background:var(--btn) !important; color:var(--text) !important; border-color:var(--line2) !important; }
+[data-theme="kiln"] #schemaBanner{ background:var(--warn-soft) !important; }
+
+/* ---------- 3. buttons ---------- */
+[data-theme="kiln"] button{ background:var(--btn); border:1px solid var(--line2); color:var(--text); border-radius:var(--btn-r);
+  font-family:var(--font-body); font-weight:600; transition:background .15s,border-color .15s,box-shadow .15s; }
+[data-theme="kiln"] button:hover{ background:var(--btn-hover); border-color:var(--line3); }
+[data-theme="kiln"] button.primary{ background:var(--accent-fill); border-color:transparent; color:var(--accent-ink); box-shadow:var(--accent-shadow); }
+[data-theme="kiln"] button.primary:hover{ background:var(--accent-fill); filter:brightness(1.07); }
+[data-theme="kiln"] button.on{ border-color:var(--accent); color:var(--accent-text); background:var(--accent-soft); }
+[data-theme="kiln"] button.danger{ color:var(--red); }
+[data-theme="kiln"] .chip:focus-visible, [data-theme="kiln"] button:focus-visible, [data-theme="kiln"] input:focus-visible, [data-theme="kiln"] summary:focus-visible, [data-theme="kiln"] .dg:focus-visible{
+  outline:2px solid var(--accent); outline-offset:2px; }
+
+/* ---------- 4. KPI cards ---------- */
+[data-theme="kiln"] #kpis{ gap:14px; }
+[data-theme="kiln"] .kpi{ background:var(--card); border:1px solid var(--line); border-radius:var(--r-card); box-shadow:var(--card-shadow);
+  min-height:138px; padding:18px 20px 16px; isolation:isolate; }
+[data-theme="kiln"] .kpi.warn, [data-theme="kiln"] .kpi.good, [data-theme="kiln"] .kpi.bad, [data-theme="kiln"] .kpi.acc{ border-top:1px solid var(--line); }
+[data-theme="kiln"] .kpi .v{ font-family:var(--font-num); font-weight:var(--num-weight); letter-spacing:var(--num-track); color:var(--num); font-size:clamp(1.5rem,2.4vw,2.4rem); }
+[data-theme="kiln"] .kpi.warn .v{ color:var(--num-warn); } [data-theme="kiln"] .kpi.good .v{ color:var(--num-good); }
+[data-theme="kiln"] .kpi.bad .v{ color:var(--num-bad); } [data-theme="kiln"] .kpi.acc .v{ color:var(--num-acc); }
+[data-theme="kiln"] .kpi .v .unit{ color:var(--muted); font-family:var(--font-body); }
+[data-theme="kiln"] .kpi .l{ color:var(--muted); font-size:.8rem; font-weight:600; text-transform:none; letter-spacing:.01em; justify-content:flex-start; gap:8px; }
+[data-theme="kiln"] .kpi .pop-hint{ margin-left:auto; color:var(--muted); opacity:1; font-size:.68rem; font-weight:600; }
+[data-theme="kiln"] .kpi .s{ color:var(--faint); font-size:.78rem; }
+[data-theme="kiln"] .kpi.has-pop:hover{ border-color:var(--line3); transform:none; }
+[data-theme="kiln"] .kpi:focus-within{ box-shadow:0 0 0 3px var(--accent-soft); }
+/* status = shape + colour: ring+tick good, triangle+! warn, square+x bad, diamond accent */
+[data-theme="kiln"] .kpi.good .l::before, [data-theme="kiln"] .kpi.warn .l::before, [data-theme="kiln"] .kpi.bad .l::before, [data-theme="kiln"] .kpi.acc .l::before{
+  display:inline-grid; place-items:center; flex:none; width:18px; height:18px; font-size:.62rem; font-weight:800; line-height:1; font-family:var(--font-body); }
+[data-theme="kiln"] .kpi.good .l::before{ content:"\2713"; color:var(--green); border:2px solid var(--green); border-radius:50%; width:14px; height:14px; font-size:.56rem; }
+[data-theme="kiln"] .kpi.warn .l::before{ content:"!"; color:var(--on-amber); background:var(--amber); clip-path:polygon(50% 0,100% 100%,0 100%); padding-top:5px; width:19px; }
+[data-theme="kiln"] .kpi.bad .l::before{ content:"\00D7"; color:var(--on-red); background:var(--red); border-radius:4px; width:15px; height:15px; font-size:.8rem; }
+[data-theme="kiln"] .kpi.acc .l::before{ content:""; background:var(--accent); width:10px; height:10px; transform:rotate(45deg); border-radius:2px; margin:0 4px; }
+
+/* ---------- 5. session diagnosis ---------- */
+[data-theme="kiln"] #diagnosis{ border-top:0; padding-top:4px; gap:10px; }
+[data-theme="kiln"] #diagHead{ padding:6px 2px 2px; }
+[data-theme="kiln"] #diagHead b{ text-transform:none; letter-spacing:-.01em; font-family:var(--font-display); font-size:1.08rem; color:var(--text); font-weight:700; }
+[data-theme="kiln"] #diagHead span{ color:var(--muted); font-size:.78rem; }
+[data-theme="kiln"] .dg{ background:var(--card); border:1px solid var(--line); border-radius:var(--r-card2); position:relative; padding:16px 18px 16px 24px; box-shadow:var(--card-shadow); }
+[data-theme="kiln"] .dg::before{ content:""; position:absolute; left:0; top:16px; bottom:16px; width:4px; border-radius:0 4px 4px 0; background:var(--sev); }
+[data-theme="kiln"] .dg.warn{ --sev:var(--amber); } [data-theme="kiln"] .dg.crit{ --sev:var(--red); } [data-theme="kiln"] .dg.info{ --sev:var(--info); } [data-theme="kiln"] .dg.good{ --sev:var(--green); }
+[data-theme="kiln"] .dg .sev{ background:var(--sev-soft); color:var(--sev); border:1px solid color-mix(in srgb,var(--sev) 38%,transparent); border-radius:999px; padding:3px 10px; font-size:.62rem; }
+[data-theme="kiln"] .dg.warn .sev{ --sev-soft:var(--warn-soft); } [data-theme="kiln"] .dg.crit .sev{ --sev-soft:var(--bad-soft); }
+[data-theme="kiln"] .dg.info .sev{ --sev-soft:var(--info-soft); } [data-theme="kiln"] .dg.good .sev{ --sev-soft:var(--good-soft); }
+[data-theme="kiln"] .dg .t{ color:var(--text); font-family:var(--font-display); }
+[data-theme="kiln"] .dg .d{ color:var(--muted); }
+[data-theme="kiln"] .dg .jump{ color:var(--accent-text); font-size:.9rem; }
+[data-theme="kiln"] .dg:hover{ border-color:var(--line3); transform:none; }
+[data-theme="kiln"] .dg code{ color:var(--info); }
+
+/* ---------- 6. device report ---------- */
+[data-theme="kiln"] details#deviceRep{ background:var(--card); border:1px solid var(--line); border-radius:var(--r-card2); padding:12px 18px; box-shadow:var(--card-shadow); }
+[data-theme="kiln"] details#deviceRep summary{ text-transform:none; letter-spacing:0; color:var(--text); font-family:var(--font-display); font-size:.92rem; }
+[data-theme="kiln"] #deviceBody{ background:var(--well); border-color:var(--line); color:var(--muted); border-radius:calc(var(--r-card2) - 6px); }
+[data-theme="kiln"] #deviceBody h4{ text-transform:none; letter-spacing:0; color:var(--text); font-size:.78rem; border-bottom-color:var(--line); }
+[data-theme="kiln"] #deviceBody .dev-row{ border-bottom-color:var(--line); }
+[data-theme="kiln"] #deviceBody .dev-row .k{ color:var(--muted); text-transform:none; letter-spacing:0; font-size:.74rem; }
+[data-theme="kiln"] #deviceBody .dev-row span:last-child{ color:var(--text); }
+
+/* ---------- 7. filter bar + chips ---------- */
+[data-theme="kiln"] #toolbar{ background:var(--card); border:1px solid var(--line); border-radius:var(--r-card2); box-shadow:var(--card-shadow); padding:10px 12px; }
+[data-theme="kiln"] #search{ background:var(--well); border:1px solid var(--line2); border-radius:999px; color:var(--text); padding:10px 18px; font-family:var(--font-body); }
+[data-theme="kiln"] #search::placeholder{ color:var(--faint); }
+[data-theme="kiln"] #search:focus{ border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft); }
+[data-theme="kiln"] #searchCount{ color:var(--muted); }
+[data-theme="kiln"] .chip{ background:var(--chip-bg); border-color:var(--line2); color:var(--text); border-radius:999px; }
+[data-theme="kiln"] .chip .n{ opacity:1; color:var(--muted); }
+[data-theme="kiln"] .chip.hidden{ opacity:.55; }
+
+/* ---------- 8. findings strip (inline styles at v4 html 4654-4670) ---------- */
+[data-theme="kiln"] #findingsStrip{ gap:14px !important; }
+[data-theme="kiln"] #findingsStrip .finding-card{ background:var(--card) !important; border:1px solid var(--line) !important; border-radius:var(--r-card2) !important;
+  padding:16px 18px !important; box-shadow:inset 4px 0 0 var(--sev), var(--card-shadow); flex-basis:360px !important; }
+[data-theme="kiln"] #findingsStrip .finding-card[style*="#f85149"]{ --sev:var(--red); --sev-soft:var(--bad-soft); }
+[data-theme="kiln"] #findingsStrip .finding-card[style*="#d29922"]{ --sev:var(--amber); --sev-soft:var(--warn-soft); }
+[data-theme="kiln"] #findingsStrip .finding-card[style*="#58a6ff"]{ --sev:var(--info); --sev-soft:var(--info-soft); }
+[data-theme="kiln"] #findingsStrip .finding-card span[style*="color:#fff"]{ color:var(--text) !important; font-family:var(--font-display); }
+[data-theme="kiln"] #findingsStrip .finding-card span[style*="font-weight:800"]{ background:var(--sev-soft) !important; color:var(--sev) !important;
+  border:1px solid color-mix(in srgb,var(--sev) 38%,transparent); border-radius:999px !important; padding:2px 9px !important; }
+[data-theme="kiln"] #findingsStrip .finding-card div[style*="border-top"]{ border-top-color:var(--line) !important; }
+[data-theme="kiln"] #findingsStrip .finding-card span[style*="var(--accent)"]{ color:var(--accent-text) !important; }
+
+/* ---------- 9. track chips (inline styles at v4 html 4080-4084) ---------- */
+[data-theme="kiln"] #tlLegend{ color:var(--muted) !important; gap:8px !important; margin-bottom:10px !important; font-size:.74rem !important; }
+[data-theme="kiln"] #tlLegend button{ background:var(--chip-bg) !important; border:1px solid var(--line2) !important; color:var(--text) !important;
+  border-radius:999px !important; padding:5px 12px !important; min-height:30px; font-size:.72rem !important; }
+[data-theme="kiln"] #tlLegend button:hover{ border-color:var(--line3) !important; }
+[data-theme="kiln"] #tlLegend button[aria-pressed="false"]{ text-decoration:line-through; }
+[data-theme="kiln"] #tlLegend button i{ border-radius:3px !important; }
+
+/* ---------- 10. timeline stack (canvas fill #11151c is hard-coded in JS, line 3518) ---------- */
+[data-theme="kiln"] #stack{ background:var(--stack-bg); border:1px solid var(--stack-line); border-radius:var(--r-card); box-shadow:var(--stack-shadow); }
+[data-theme="kiln"] .panel+.panel{ border-top-color:var(--stack-line); }
+[data-theme="kiln"] .plabel{ background:var(--plabel-bg); border-right-color:var(--stack-line); color:var(--plabel-text); letter-spacing:.09em; font-size:.64rem; font-family:var(--font-body); }
+[data-theme="kiln"] .plabel .sub{ color:var(--plabel-sub); text-transform:none; letter-spacing:0; font-size:.62rem; }
+[data-theme="kiln"] .pwrap canvas, [data-theme="kiln"] .scrollwrap canvas{ background:none; }
+[data-theme="kiln"] #minimapWrap{ background:var(--stack-bg); border:1px solid var(--stack-line); border-radius:var(--r-card2); padding:10px 14px; }
+[data-theme="kiln"] #minimap{ border-radius:8px; }
+
+/* ---------- 11. status bar: floating dock ---------- */
+[data-theme="kiln"] #status{ background:var(--dock-bg); border:1px solid var(--line2); border-radius:999px; color:var(--muted); box-shadow:var(--dock-shadow);
+  backdrop-filter:blur(18px) saturate(150%); -webkit-backdrop-filter:blur(18px) saturate(150%); bottom:14px; padding:6px 8px 6px 22px; }
+[data-theme="kiln"] #status .r{ color:var(--muted); }
+[data-theme="kiln"] #status .zoomBtns button{ background:var(--btn); border-color:var(--line2); color:var(--text); border-radius:999px; padding:4px 12px; }
+[data-theme="kiln"] #status .zoomBtns button:hover{ background:var(--btn-hover); }
+
+/* ---------- 12. overlays ---------- */
+[data-theme="kiln"] #drawer, [data-theme="kiln"] #tableBox, [data-theme="kiln"] #specBox, [data-theme="kiln"] #kpiPop{ background:var(--sheet); border-color:var(--line2); }
+[data-theme="kiln"] #kpiPop{ border-radius:var(--r-card2); }
+[data-theme="kiln"] .kpi-pop-head, [data-theme="kiln"] .kpi-pop-foot{ background:var(--card-solid); border-color:var(--line); }
+[data-theme="kiln"] #drawerHead, [data-theme="kiln"] #specHead, [data-theme="kiln"] #tableHead{ border-bottom-color:var(--line); background:transparent; }
+[data-theme="kiln"] #tip{ background:var(--sheet); border-color:var(--line2); color:var(--text); }
+[data-theme="kiln"] #tip .t{ color:var(--text); }
+[data-theme="kiln"] .dw .kv b{ color:var(--accent-text); }
+[data-theme="kiln"] .dw h4{ color:var(--muted); border-bottom-color:var(--line); }
+[data-theme="kiln"] th{ background:var(--card-solid); color:var(--muted); border-bottom-color:var(--line2); }
+[data-theme="kiln"] td{ border-bottom-color:var(--line); color:var(--text); }
+[data-theme="kiln"] tr:hover td{ background:var(--btn-hover); }
+[data-theme="kiln"] #tableSearch{ background:var(--well); border-color:var(--line2); color:var(--text); }
+[data-theme="kiln"] #modal, [data-theme="kiln"] #specModal{ background:var(--scrim); }
+[data-theme="kiln"] #forensicModal>div{ background:var(--sheet) !important; border-color:var(--line2) !important; }
+[data-theme="kiln"] #forensicModal>div>div{ border-color:var(--line) !important; }
+[data-theme="kiln"] #csvPreview{ background:var(--well) !important; }
+[data-theme="kiln"] #dropzone{ background:var(--page-bg); }
+[data-theme="kiln"] #dzBox{ background:var(--card-solid); border-color:var(--line2); border-radius:var(--r-card); }
+[data-theme="kiln"] #dzBox:hover, [data-theme="kiln"] #dzBox.drag{ border-color:var(--accent); background:var(--card-solid); }
+[data-theme="kiln"] #dzBox h1 span{ color:var(--accent-text); }
+[data-theme="kiln"] #dzBox p, [data-theme="kiln"] #dzBox .tips{ color:var(--muted); border-top-color:var(--line); }
+
+@media (prefers-reduced-motion:reduce){ [data-theme="kiln"] *{ transition:none !important; animation:none !important; } }
+@media (max-width:720px){ [data-theme="kiln"] #app{ padding:0 12px 24px; } [data-theme="kiln"] #header{ margin:0 -12px; padding:12px 16px; } [data-theme="kiln"] #status{ border-radius:18px; } }
+
+/* ================= the notch (v3): smaller, crisp, one radius =================
+   A card that opens something has its top-right corner cut away and its control sits in the cut.
+   Geometry: pocket = control + 4px gutter. Every turn (the two convex shoulders and the concave
+   fillet) is 10px; the control's corners are 6px, so the fillet is concentric with them.
+   ::before is the 1px stroke, ::after the fill inset 1px, both cut by the same mask.
+   At rest the stroke is neutral; on hover it takes the accent near the control, and the control fills. */
+[data-theme="kiln"] .kpi{ justify-content:flex-start; gap:0; padding:4px 18px 16px 20px; min-height:146px; isolation:isolate;
+  border-radius:var(--r-card); overflow:visible; }
+[data-theme="kiln"] .kpi .l{ order:-1; min-height:32px; margin:0; padding:0; }
+[data-theme="kiln"] .kpi.has-pop .l{ padding-right:92px; }
+[data-theme="kiln"] .kpi .v{ margin-top:12px; white-space:normal; overflow:visible; text-overflow:clip; text-wrap:balance; overflow-wrap:anywhere;
+  font-size:var(--num-size); line-height:var(--num-lh); font-variant-numeric:tabular-nums lining-nums; }
+[data-theme="kiln"] .kpi[data-kpi-type="network"] .v{ font-size:var(--num-size-long); }
+[data-theme="kiln"] .kpi[data-kpi-type="device"] .v{ font-size:var(--num-size-device); overflow-wrap:normal; word-break:normal; }
+[data-theme="kiln"] .kpi .v .unit{ font-size:.46em; margin-left:3px; letter-spacing:0; font-weight:600; }
+[data-theme="kiln"] .kpi .s{ margin-top:auto; padding-top:12px; line-height:1.4; }
+[data-theme="kiln"] #kpi-tracks .v{ margin-top:12px; letter-spacing:0; font-family:var(--font-body); padding-top:0 !important; }
+[data-theme="kiln"] #kpi-tracks .v > div{ margin-bottom:5px !important; }
+
+[data-theme="kiln"] .kpi.has-pop{ background:transparent; border:1px solid transparent; box-shadow:none; }
+[data-theme="kiln"] .kpi.has-pop::before, [data-theme="kiln"] .kpi.has-pop::after{ content:""; position:absolute; pointer-events:none; -webkit-mask:linear-gradient(#000 0 0),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='46'%3E%3Cpath d='M0 0H96V46A10 10 0 0 0 86 36H20A10 10 0 0 1 10 26V10A10 10 0 0 0 0 0Z'/%3E%3C/svg%3E") top right/96px 46px no-repeat; -webkit-mask-composite:xor; mask:linear-gradient(#000 0 0),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='46'%3E%3Cpath d='M0 0H96V46A10 10 0 0 0 86 36H20A10 10 0 0 1 10 26V10A10 10 0 0 0 0 0Z'/%3E%3C/svg%3E") top right/96px 46px no-repeat; mask-composite:exclude; }
+[data-theme="kiln"] .kpi.has-pop::before{ inset:-1px; z-index:-2; border-radius:var(--r-card); background:var(--notch-line); }
+[data-theme="kiln"] .kpi.has-pop::after{ inset:0; z-index:-1; border-radius:calc(var(--r-card) - 1px); background:var(--card); box-shadow:var(--card-inset); }
+[data-theme="kiln"] .kpi.has-pop:hover::before{ background:var(--notch-hot); }
+[data-theme="kiln"] .kpi.has-pop .pop-hint{ position:absolute; top:4px; right:4px; width:78px; height:28px; margin:0; padding:0;
+  display:inline-flex; align-items:center; justify-content:center; gap:4px; border-radius:6px; opacity:1;
+  background:var(--hint-bg); border:1px solid var(--line2); color:var(--text); font-family:var(--font-body);
+  font-size:.72rem; font-weight:600; letter-spacing:.01em; box-shadow:var(--hint-shadow);
+  transition:background .16s ease,color .16s ease,box-shadow .16s ease,border-color .16s ease; }
+[data-theme="kiln"] .kpi.has-pop:hover .pop-hint{ background:var(--accent-fill); border-color:transparent; color:var(--accent-ink); box-shadow:var(--accent-shadow); }
+[data-theme="kiln"] .kpi.has-pop:hover{ border-color:transparent; }
+
+/* diagnosis rows: same cut, square-ish jump control */
+[data-theme="kiln"] .dg{ background:transparent; border:1px solid transparent; box-shadow:none; isolation:isolate; min-height:82px;
+  border-radius:var(--r-card2); padding:16px 58px 16px 22px; align-items:flex-start; }
+[data-theme="kiln"] .dg::before, [data-theme="kiln"] .dg::after{ content:""; position:absolute; pointer-events:none; top:auto; bottom:auto; left:auto; width:auto; -webkit-mask:linear-gradient(#000 0 0),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='46' height='46'%3E%3Cpath d='M0 0H46V46A10 10 0 0 0 36 36H20A10 10 0 0 1 10 26V10A10 10 0 0 0 0 0Z'/%3E%3C/svg%3E") top right/46px 46px no-repeat; -webkit-mask-composite:xor; mask:linear-gradient(#000 0 0),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='46' height='46'%3E%3Cpath d='M0 0H46V46A10 10 0 0 0 36 36H20A10 10 0 0 1 10 26V10A10 10 0 0 0 0 0Z'/%3E%3C/svg%3E") top right/46px 46px no-repeat; mask-composite:exclude; }
+[data-theme="kiln"] .dg::before{ inset:-1px; z-index:-2; border-radius:var(--r-card2); background:var(--notch-line); }
+[data-theme="kiln"] .dg::after{ inset:0; z-index:-1; border-radius:calc(var(--r-card2) - 1px); background:var(--card);
+  box-shadow:inset 3px 0 0 var(--sev),var(--card-inset); }
+[data-theme="kiln"] .dg:hover{ border-color:transparent; }
+[data-theme="kiln"] .dg:hover::before{ background:var(--notch-hot-sm); }
+[data-theme="kiln"] .dg .jump{ position:absolute; top:4px; right:4px; width:28px; height:28px; margin:0; display:grid; place-items:center;
+  border-radius:6px; background:var(--hint-bg); border:1px solid var(--line2); color:var(--accent-text); font-size:.86rem; line-height:1;
+  box-shadow:var(--hint-shadow); transition:background .16s ease,color .16s ease,box-shadow .16s ease; }
+[data-theme="kiln"] .dg:hover .jump{ background:var(--accent-fill); color:var(--accent-ink); border-color:transparent; box-shadow:var(--accent-shadow); }
+/* the top-right corner is cut away by the notch; a radius there only leaves an anti-alias seam outside the shoulder */
+[data-theme="kiln"] .kpi.has-pop::before, [data-theme="kiln"] .kpi.has-pop::after, [data-theme="kiln"] .dg::before, [data-theme="kiln"] .dg::after{ border-top-right-radius:0; }
+[data-theme="kiln"] .dg .sev{ margin-top:2px; }
+[data-theme="kiln"] .dg .t{ font-size:1rem; font-weight:600; letter-spacing:-.005em; line-height:1.3; }
+[data-theme="kiln"] .dg .d{ font-size:.84rem; line-height:1.5; margin-top:4px; }
+
+/* plain cards (no action): same radius and stroke, no cut */
+[data-theme="kiln"] .kpi:not(.has-pop){ background:var(--card); border:1px solid var(--line); box-shadow:var(--card-inset); }
+
+/* the popover the notch opens */
+[data-theme="kiln"] #kpiPop{ border-radius:var(--r-card); border:1px solid var(--line2); background:var(--sheet); box-shadow:var(--pop-shadow); }
+[data-theme="kiln"] .kpi-pop-head{ background:transparent; border-bottom:1px solid var(--line); padding:14px 18px; }
+[data-theme="kiln"] .kpi-pop-title{ font-family:var(--font-display); font-size:.92rem; }
+[data-theme="kiln"] .kpi-pop-subhead{ text-transform:none; letter-spacing:0; color:var(--muted); font-size:.74rem; font-weight:600; }
+[data-theme="kiln"] .kpi-pop-row, [data-theme="kiln"] .kpi-pop-tag{ border-bottom-color:var(--line); }
+[data-theme="kiln"] .kpi-pop-badge{ border-radius:999px; padding:2px 9px; }
+[data-theme="kiln"] .kpi-pop-badge.bad{ background:var(--bad-soft); color:var(--red); border-color:color-mix(in srgb,var(--red) 38%,transparent); }
+[data-theme="kiln"] .kpi-pop-badge.warn{ background:var(--warn-soft); color:var(--amber); border-color:color-mix(in srgb,var(--amber) 38%,transparent); }
+[data-theme="kiln"] .kpi-pop-badge.good{ background:var(--good-soft); color:var(--green); border-color:color-mix(in srgb,var(--green) 38%,transparent); }
+[data-theme="kiln"] .kpi-pop-badge.acc{ background:var(--info-soft); color:var(--info); border-color:color-mix(in srgb,var(--info) 38%,transparent); }
+
+/* rhythm: 8px grid, 16px between blocks */
+[data-theme="kiln"] #app{ gap:16px; }
+[data-theme="kiln"] #kpis{ gap:14px; }
+[data-theme="kiln"] #diagnosis{ gap:10px; }
+[data-theme="kiln"] #diagHead b{ font-size:1.125rem; letter-spacing:-.01em; }
+[data-theme="kiln"] #diagHead span{ font-size:.8rem; }
+[data-theme="kiln"] #findingsStrip .finding-card{ flex:1 1 320px !important; }
+[data-theme="kiln"] #findingsStrip .finding-card span[style*="font-weight:800"]{ font-size:.62rem !important; letter-spacing:.04em; }
+[data-theme="kiln"] .kpi .l{ font-size:.84rem; font-weight:600; letter-spacing:0; }
+[data-theme="kiln"] .kpi .s{ font-size:.8rem; }
+@media (max-width:720px){ [data-theme="kiln"] .kpi{ min-height:128px; } [data-theme="kiln"] .dg{ padding-right:54px; } }
+
+/* ---------- kiln: details ---------- */
+[data-theme="kiln"] #header{ border-bottom-color:var(--line); }
+[data-theme="kiln"] .kpi .v{ font-weight:600; }
+[data-theme="kiln"] .kpi .v .unit{ color:var(--muted); }
+/* timeline housing: warm frame, warm label rail, one stroke. The plot area is painted by JS (see report). */
+[data-theme="kiln"] #stack{ background:var(--stack-bg); border:1px solid var(--line); box-shadow:var(--card-inset); }
+[data-theme="kiln"] .panel+.panel{ border-top-color:#221e1a; }
+[data-theme="kiln"] .plabel{ background:var(--plabel-bg); border-right:1px solid var(--line); color:var(--plabel-text);
+  text-transform:none; letter-spacing:.02em; font-size:.7rem; font-weight:600; padding-left:16px; }
+[data-theme="kiln"] .plabel .sub{ color:var(--plabel-sub); font-size:.64rem; font-weight:500; }
+[data-theme="kiln"] #minimapWrap{ background:var(--card); border:1px solid var(--line); padding:10px 14px; box-shadow:var(--card-inset); }
+[data-theme="kiln"] #status{ border-color:var(--line2); }
+[data-theme="kiln"] #findingsStrip .finding-card{ box-shadow:inset 3px 0 0 var(--sev),var(--card-inset) !important; }
+[data-theme="kiln"] #toolbar, [data-theme="kiln"] details#deviceRep{ box-shadow:var(--card-inset); }
+
+/* ================= v3: shape and accent wiring =================
+   Radii: cards --r-card 12 / --r-card2 10; buttons --btn-r 8 (small buttons --btn-r-sm 6);
+   999px only for true pills: version tag, severity badges, popover badges, the package tag.
+   Accent: everything below reads --accent / --accent-text / --accent-fill / --accent-ink /
+   --accent-soft / --accent-ring. Status colours (--green, --amber, --red) never change with it. */
+[data-theme="kiln"] button{ border-radius:var(--btn-r); }
+[data-theme="kiln"] #copyIdBtn{ border-radius:var(--btn-r-sm) !important; }
+[data-theme="kiln"] #status .zoomBtns button{ border-radius:var(--btn-r-sm); }
+[data-theme="kiln"] #search{ border-radius:var(--btn-r); }
+[data-theme="kiln"] #tableSearch{ border-radius:var(--btn-r); }
+[data-theme="kiln"] .chip{ border-radius:var(--btn-r-sm); }
+[data-theme="kiln"] .chip:hover{ border-color:var(--accent); }
+[data-theme="kiln"] #tlLegend button{ border-radius:var(--btn-r-sm) !important; }
+[data-theme="kiln"] #status{ border-radius:var(--r-card); }
+[data-theme="kiln"] #minimap{ border-radius:var(--btn-r-sm); }
+[data-theme="kiln"] #deviceBody{ border-radius:var(--btn-r); }
+[data-theme="kiln"] #dzBox{ border-radius:var(--r-card); }
+[data-theme="kiln"] #tip{ border-radius:var(--btn-r); }
+[data-theme="kiln"] #drawer{ border-radius:0; }
+[data-theme="kiln"] #tableBox, [data-theme="kiln"] #specBox, [data-theme="kiln"] #forensicModal>div{ border-radius:var(--r-card) !important; }
+[data-theme="kiln"] #findingsStrip .finding-card{ border-radius:var(--r-card2) !important; }
+[data-theme="kiln"] details#deviceRep, [data-theme="kiln"] #toolbar, [data-theme="kiln"] #minimapWrap{ border-radius:var(--r-card2); }
+[data-theme="kiln"] #stack{ border-radius:var(--r-card); }
+[data-theme="kiln"] #header .ttl small{ border-radius:999px; background:var(--accent-soft); color:var(--accent-text); border:1px solid var(--accent-ring); }
+
+/* accent uses */
+[data-theme="kiln"] button.primary{ background:var(--accent-fill); color:var(--accent-ink); border:1px solid transparent; box-shadow:var(--accent-shadow); }
+[data-theme="kiln"] button.primary:hover{ background:var(--accent-fill); filter:brightness(1.08); }
+[data-theme="kiln"] button.on{ border-color:var(--accent-ring); color:var(--accent-text); background:var(--accent-soft); }
+[data-theme="kiln"] .chip:focus-visible, [data-theme="kiln"] button:focus-visible, [data-theme="kiln"] input:focus-visible, [data-theme="kiln"] summary:focus-visible, [data-theme="kiln"] .dg:focus-visible, [data-theme="kiln"] a:focus-visible{
+  outline:2px solid var(--accent); outline-offset:2px; }
+[data-theme="kiln"] #search:focus, [data-theme="kiln"] #tableSearch:focus{ border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft); }
+[data-theme="kiln"] .kpi:focus-within{ box-shadow:0 0 0 3px var(--accent-soft); }
+[data-theme="kiln"] a, [data-theme="kiln"] a:visited{ color:var(--accent-text); }
+[data-theme="kiln"] .dw .kv b, [data-theme="kiln"] #tip .k, [data-theme="kiln"] #deviceBody td:first-child, [data-theme="kiln"] #specText .secc, [data-theme="kiln"] td.evt{ color:var(--accent-text); }
+[data-theme="kiln"] #findingsStrip .finding-card span[style*="var(--accent)"]{ color:var(--accent-text) !important; }
+[data-theme="kiln"] #dzBox:hover, [data-theme="kiln"] #dzBox.drag{ border-color:var(--accent); }
+[data-theme="kiln"] #dzBox h1 span{ color:var(--accent-text); }
+[data-theme="kiln"] .kpi.acc .l::before{ background:var(--accent); }
+[data-theme="kiln"] input{ caret-color:var(--accent); }
+[data-theme="kiln"] ::selection{ background:var(--accent-soft); color:var(--text); }
+/* the selected event: the drawer that shows it carries an accent edge on its open side */
+[data-theme="kiln"] #drawer{ box-shadow:inset 2px 0 0 var(--accent),-12px 0 40px rgba(0,0,0,.5); border-left-color:var(--line2); }
+
+/* theme picker (header): segmented, square inner edges; the chosen option takes the accent */
+[data-theme="kiln"] .theme-pick button{ border-radius:0; }
+[data-theme="kiln"] .theme-pick button:first-child{ border-radius:var(--btn-r) 0 0 var(--btn-r); }
+[data-theme="kiln"] .theme-pick button:last-child{ border-radius:0 var(--btn-r) var(--btn-r) 0; }
+[data-theme="kiln"] .theme-pick button.on{ border-color:var(--accent-ring); color:var(--accent-text); background:var(--accent-soft); }
 </style>
 </head>
 <body>
@@ -602,6 +977,14 @@ tr:hover td{background:#1a1d24}
       <button id="btnCsv">⬇ CSV</button>
       <button id="btnLoad">📂 Load…</button>
       <button id="btnSaveSessionProfiler">💾 Save Session</button>
+      <span class="theme-pick" role="group" aria-label="Theme">
+        <button type="button" data-theme-choice="classic" aria-pressed="false" title="Classic theme">Classic</button>
+        <button type="button" data-theme-choice="kiln" aria-pressed="false" title="Kiln theme">Kiln</button>
+      </span>
+      <span class="theme-pick accent-pick" role="group" aria-label="Kiln colour">
+        <button type="button" data-accent-choice="blue" aria-pressed="false" title="Kiln: blue accent">Blue</button>
+        <button type="button" data-accent-choice="orange" aria-pressed="false" title="Kiln: orange accent">Orange</button>
+      </span>
     </div>
   </div>
 
@@ -3507,6 +3890,29 @@ const xOf=t=>(t-S.view.v0)/(S.view.v1-S.view.v0)*allCanvasW();
 const vOf=range=>range*(S.view.v1-S.view.v0)/allCanvasW();
 
 /* ═══════════════════════════ DRAWING ═══════════════════════════ */
+/* Timeline chrome colours. Classic keeps the exact literals the canvas always used; under
+   data-theme="kiln" each key is read from the matching --tl-* custom property (missing -> classic). */
+const TLC_CLASSIC=Object.freeze({bg:'#11151c',grid:'rgba(255,255,255,0.035)',grid2:'rgba(255,255,255,0.05)',
+  grid3:'rgba(255,255,255,0.04)',row:'rgba(255,255,255,0.02)',row2:'rgba(255,255,255,0.015)',rowLine:'rgba(255,255,255,0.03)',
+  band:'rgba(22,27,34,0.8)',dim:'#484f58',faint:'#6e7681',muted:'#8b949e',text:'#c9d1d9',
+  miniBg:'#0d1117',miniLine:'#2a3442',miniFill:'rgba(88,166,255,0.10)',miniView:'rgba(88,166,255,0.08)',
+  hover:'rgba(88,166,255,0.05)',hoverLine:'rgba(88,166,255,0.35)'});
+let TLC=TLC_CLASSIC;
+function refreshTimelinePalette(){
+  let pal=TLC_CLASSIC;
+  try{
+    const root=document.documentElement;
+    if(root.dataset.theme==='kiln'){
+      const cs=getComputedStyle(root);pal={};
+      for(const k of Object.keys(TLC_CLASSIC)){
+        const v=cs.getPropertyValue('--tl-'+k.replace(/[A-Z]/g,c=>'-'+c.toLowerCase())).trim();
+        pal[k]=v||TLC_CLASSIC[k];
+      }
+    }
+  }catch(e){pal=TLC_CLASSIC;}
+  TLC=pal;
+}
+refreshTimelinePalette();
 let rafPending=false;
 function redraw(){
   if(rafPending)return;rafPending=true;
@@ -3515,7 +3921,7 @@ function redraw(){
     for(const p of panels){const ctx=p.canvas.getContext('2d');
       const cw=p.canvas._w,ch=p.canvas._h;if(!cw||!ch)continue;
       ctx.clearRect(0,0,cw,ch);
-      ctx.fillStyle='#11151c';ctx.fillRect(0,0,cw,ch);
+      ctx.fillStyle=TLC.bg;ctx.fillRect(0,0,cw,ch);
       if(S.hoverT!=null)drawCursorBand(ctx,cw,ch);
       drawGrid(ctx,cw,ch);
       if(S.showStalls)drawStalls(ctx,cw,ch);
@@ -3529,7 +3935,7 @@ function redraw(){
 }
 function drawGrid(ctx,W,H){
   const step=tickStep(S.view.v1-S.view.v0);
-  ctx.strokeStyle='rgba(255,255,255,0.035)';ctx.fillStyle='#484f58';
+  ctx.strokeStyle=TLC.grid;ctx.fillStyle=TLC.dim;
   ctx.font='8px ui-monospace,monospace';ctx.textAlign='center';ctx.textBaseline='bottom';
   const x0=Math.ceil(S.view.v0/step)*step;
   for(let t=x0;t<=S.view.v1;t+=step){
@@ -3539,7 +3945,7 @@ function drawGrid(ctx,W,H){
 }
 function drawCursorBand(ctx,W,H){
   if(S.sel&&S.sel.type==='stall')return;
-  if(S.hoverT!=null){const x=xOf(S.hoverT);ctx.fillStyle='rgba(88,166,255,0.05)';ctx.fillRect(Math.floor(x)-1,0,3,H)}
+  if(S.hoverT!=null){const x=xOf(S.hoverT);ctx.fillStyle=TLC.hover;ctx.fillRect(Math.floor(x)-1,0,3,H)}
 }
 function drawStalls(ctx,W,H){
   for(const st of S.stalls){
@@ -3554,7 +3960,7 @@ function drawPlayhead(ctx,W,H){
   if(t==null)return;
   if(S.sel&&S.sel.type==='stall'){return}
   const x=xOf(t);if(x<0||x>W)return;
-  ctx.strokeStyle=S.playT!=null?'rgba(227,179,65,0.9)':'rgba(88,166,255,0.35)';ctx.lineWidth=1;
+  ctx.strokeStyle=S.playT!=null?'rgba(227,179,65,0.9)':TLC.hoverLine;ctx.lineWidth=1;
   ctx.beginPath();ctx.moveTo(x+0.5,0);ctx.lineTo(x+0.5,H);ctx.stroke();
   if(S.playT!=null){ctx.fillStyle='#e3b341';ctx.beginPath();ctx.arc(x,H/2,3,0,7);ctx.fill()}
 }
@@ -3748,13 +4154,13 @@ function tlDraw(ctx,W,H){
   // across every track, which hid the bandwidth and network lines underneath.
   for(const r of L.rows){
     ctx.save();
-    ctx.fillStyle='rgba(255,255,255,0.02)';ctx.fillRect(0,r.y,W,r.h);
-    ctx.fillStyle='#8b949e';ctx.font='bold 8px ui-monospace,monospace';ctx.textAlign='left';ctx.textBaseline='middle';
+    ctx.fillStyle=TLC.row;ctx.fillRect(0,r.y,W,r.h);
+    ctx.fillStyle=TLC.muted;ctx.font='bold 8px ui-monospace,monospace';ctx.textAlign='left';ctx.textBaseline='middle';
     const meta=TL_TRACKS.find(t=>t[0]===r.key),title=meta[1].toUpperCase();
     ctx.fillText(title,4,r.y+TL_TH/2+0.5);
     let tx=4+ctx.measureText(title).width+10;
     ctx.font='8px ui-monospace,monospace';
-    const info=(txt)=>{ctx.fillStyle='#6e7681';ctx.textAlign='right';ctx.fillText(txt,W-4,r.y+TL_TH/2+0.5);ctx.textAlign='left'};
+    const info=(txt)=>{ctx.fillStyle=TLC.faint;ctx.textAlign='right';ctx.fillText(txt,W-4,r.y+TL_TH/2+0.5);ctx.textAlign='left'};
     ctx.beginPath();ctx.rect(0,r.top,W,r.body);ctx.clip();
     const top=r.top,body=r.body,bot=top+body;
     if(r.key==='state'){
@@ -3827,13 +4233,13 @@ function tlDraw(ctx,W,H){
         seg(s.t,tDisc,'#8b949e');
         if(buf)seg(buf.rel,ready?ready.rel:end,'#d29922');
         if(ready)seg(ready.rel,end,'#58a6ff');
-        ctx.fillStyle='#c9d1d9';ctx.font='7px ui-monospace,monospace';ctx.textAlign='left';
+        ctx.fillStyle=TLC.text;ctx.font='7px ui-monospace,monospace';ctx.textAlign='left';
         ctx.fillText('seek '+fmtDur(Math.max(0,end-s.t)),Math.min(W-60,Math.max(0,xOf(s.t))+3),y+h-2);
       });
       info((S.seeks||[]).length?(S.seeks.length)+' seek'+(S.seeks.length>1?'s':''):'no seeks');
     }else if(r.key==='qual'){
       const qs=c.qs;
-      if(!qs.length){ctx.fillStyle='#484f58';ctx.fillText('no video rendition data',4,top+body/2)}
+      if(!qs.length){ctx.fillStyle=TLC.dim;ctx.fillText('no video rendition data',4,top+body/2)}
       else{
         const ymax=Math.max(...qs.map(s=>s.kbps),500)*1.25,yOf=k=>bot-2-(k/ymax)*(body-6);
         ctx.strokeStyle='#a371f7';ctx.lineWidth=1.6;ctx.beginPath();
@@ -3863,8 +4269,8 @@ function tlDraw(ctx,W,H){
       ctx.font='7px ui-monospace,monospace';ctx.textAlign='right';
       for(const g of[500,1000,2000,3000,4000,5000,8000]){
         if(g>ymax*0.95)break;
-        ctx.strokeStyle='rgba(255,255,255,0.05)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(0,yOf(g)+0.5);ctx.lineTo(W,yOf(g)+0.5);ctx.stroke();
-        ctx.fillStyle='#484f58';ctx.fillText(tlMbps(g),W-3,yOf(g)-3);
+        ctx.strokeStyle=TLC.grid2;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(0,yOf(g)+0.5);ctx.lineTo(W,yOf(g)+0.5);ctx.stroke();
+        ctx.fillStyle=TLC.dim;ctx.fillText(tlMbps(g),W-3,yOf(g)-3);
       }
       ctx.textAlign='left';
       /* chosen rendition as dashed reference */
@@ -3915,12 +4321,12 @@ function tlDraw(ctx,W,H){
         ctx.strokeStyle='#f85149';ctx.lineWidth=1.5;ctx.fillStyle='#f85149';ctx.font='bold 8px ui-monospace,monospace';ctx.textAlign='center';
         for(const f of ft){const x=xOf(f.t),y=yOf(f.kbps);if(x<-6||x>W+6)continue;ctx.beginPath();ctx.arc(x,y,5,0,7);ctx.stroke();ctx.fillText('!',x,Math.min(bot-3,y+11))}
         ctx.textAlign='left';
-      }else{ctx.fillStyle='#484f58';ctx.fillText('no bandwidth estimates',4,top+body/2)}
+      }else{ctx.fillStyle=TLC.dim;ctx.fillText('no bandwidth estimates',4,top+body/2)}
       ctx.font='8px ui-monospace,monospace';
       info(est.length?(S.estTrust&&S.estTrust.flagged.length?S.estTrust.flagged.length+' suspect est  ·  ':'')+'est '+tlMbps(Math.min(...est.map(e=>e.kbps)))+' – '+tlMbps(Math.max(...est.map(e=>e.kbps)))+'  ·  dashed = chosen rendition':'dashed = chosen rendition');
     }else if(r.key==='buf'){
       const pts=S.bufferSamples||[];
-      if(!pts.length){ctx.fillStyle='#484f58';ctx.fillText('no buffer samples in this session',4,top+body/2)}
+      if(!pts.length){ctx.fillStyle=TLC.dim;ctx.fillText('no buffer samples in this session',4,top+body/2)}
       else{
         const maxB=Math.max(5000,...pts.map(p=>p.v)),yOf=v=>bot-2-(Math.min(v,maxB)/maxB)*(body-6);
         ctx.beginPath();pts.forEach((p,i)=>{const x=xOf(p.t),y=yOf(p.v);if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y)});
@@ -3966,20 +4372,20 @@ function tlDraw(ctx,W,H){
       }
       info(c.bursts.length?'dropped '+c.bursts.reduce((a,b)=>a+b.n,0)+' frames in '+c.bursts.length+' burst'+(c.bursts.length>1?'s':'')+(c.bursts.some(b=>b.nearSwitch)?' ('+c.bursts.filter(b=>b.nearSwitch).length+' near a switch)':''):'');
     }else if(r.key==='net'){
-      if(!r.lanes.length){ctx.fillStyle='#484f58';ctx.fillText('no network loads',4,top+body/2)}
+      if(!r.lanes.length){ctx.fillStyle=TLC.dim;ctx.fillText('no network loads',4,top+body/2)}
       const detail=(S.view.v1-S.view.v0)<TL_ZOOM_DETAIL;
       /* lane key in title strip */
       ctx.restore();ctx.save();
       ctx.font='8px ui-monospace,monospace';ctx.textBaseline='middle';ctx.textAlign='left';
       let kx=tx;
       r.lanes.forEach(k=>{const col=LANE_DEFS.find(d=>d.key===k).color,bytes=c.lanes[k].reduce((a,l)=>a+l.bytes,0);
-        ctx.fillStyle=col;ctx.fillRect(kx,r.y+2,7,7);ctx.fillStyle='#8b949e';
+        ctx.fillStyle=col;ctx.fillRect(kx,r.y+2,7,7);ctx.fillStyle=TLC.muted;
         const txt=TL_NET_NAME[k]+' '+c.lanes[k].length+' · '+fmtBytes(bytes);ctx.fillText(txt,kx+10,r.y+TL_TH/2+0.5);kx+=10+ctx.measureText(txt).width+12});
-      ctx.fillStyle='#6e7681';ctx.textAlign='right';ctx.fillText(detail?'bar height = throughput':'zoom in for per-request detail',W-4,r.y+TL_TH/2+0.5);
+      ctx.fillStyle=TLC.faint;ctx.textAlign='right';ctx.fillText(detail?'bar height = throughput':'zoom in for per-request detail',W-4,r.y+TL_TH/2+0.5);
       ctx.restore();ctx.save();ctx.beginPath();ctx.rect(0,r.top,W,r.body);ctx.clip();
       r.lanes.forEach((k,i)=>{
         const y0=top+i*TL_NETROW,col=LANE_DEFS.find(d=>d.key===k).color,ls=c.lanes[k];
-        if(i%2)ctx.fillStyle='rgba(255,255,255,0.02)',ctx.fillRect(0,y0,W,TL_NETROW);
+        if(i%2)ctx.fillStyle=TLC.row,ctx.fillRect(0,y0,W,TL_NETROW);
         const mk=Math.max(1,...ls.map(l=>l.kbps));
         for(const l of ls){
           const x0=xOf(l.start),x1=xOf(l.end);if(x1<0||x0>W)continue;
@@ -4013,7 +4419,7 @@ function tlDraw(ctx,W,H){
       const ref=c.refreshes||[];
       const trans=c.transitions||[];
       if(!ref.length&&!trans.length){
-        ctx.fillStyle='#484f58';ctx.fillText('no live window data',4,top+body/2);
+        ctx.fillStyle=TLC.dim;ctx.fillText('no live window data',4,top+body/2);
       }else{
         for(let i=0;i<ref.length;i++){
           const rf=ref[i];
@@ -4096,10 +4502,10 @@ function buildPanels(){
       const x=xOf(t);if(x<0||x>W)continue;
       ctx.fillStyle='rgba(255,255,255,0.35)';
       ctx.fillRect(x-0.5,H-8,1,4);
-      ctx.fillStyle='#8b949e';ctx.textAlign='center';
+      ctx.fillStyle=TLC.muted;ctx.textAlign='center';
       ctx.fillText(t>=1000?(t/1000).toFixed(step>=60000?0:1)+'s':t+'ms',x,4);
     }
-    ctx.textAlign='right';ctx.fillStyle='#484f58';
+    ctx.textAlign='right';ctx.fillStyle=TLC.dim;
     ctx.fillText('🔍 wheel / pinch / +−',W-4,H-2);
   });
   tlPanel=addPanel('TIMELINE','key tracks',300,tlDraw);
@@ -4147,12 +4553,12 @@ function buildPanels(){
     }
     /* legend */
     ctx.textAlign='left';ctx.textBaseline='middle';ctx.font='7.5px ui-monospace';
-    ctx.fillStyle='#6e7681';ctx.fillText('legend: ',3,H-9);
+    ctx.fillStyle=TLC.faint;ctx.fillText('legend: ',3,H-9);
     let lx=40;
     const leg=[['▶','play','#3fb950'],['⏸','pause','#d29922'],['⤳','seek','#e3b341'],['☆','1st frame','#58a6ff'],['■','ended','#bc4c8f'],['⇄','quality','#8957e5'],['✕','drm rel','#f78166'],['◈','release','#6e7681']];
     for(const[g,lab,col]of leg){
       ctx.fillStyle=col;ctx.fillText(g,lx,H-9);const w=ctx.measureText(g).width;
-      ctx.fillStyle='#8b949e';ctx.fillText(lab,lx+w+2,H-9);
+      ctx.fillStyle=TLC.muted;ctx.fillText(lab,lx+w+2,H-9);
       lx+=w+2+ctx.measureText(lab).width+14;
     }
   });
@@ -4174,7 +4580,7 @@ function buildPanels(){
   stStartupPanel=addPanel('STARTUP','wait vs work',44,(ctx,W,H)=>{
     const y=6,h=13;
     const stages=(S.startupStages||[]).filter(s=>s.dur>1);
-    if(!stages.length){ctx.fillStyle='#484f58';ctx.font='8px ui-monospace';ctx.textBaseline='middle';ctx.fillText('no startup stages (needs timeline/decoder events)',4,H/2+1);return}
+    if(!stages.length){ctx.fillStyle=TLC.dim;ctx.font='8px ui-monospace';ctx.textBaseline='middle';ctx.fillText('no startup stages (needs timeline/decoder events)',4,H/2+1);return}
     for(const st of stages){
       const x0=xOf(st.start),x1=xOf(st.end);if(x1<0||x0>W)continue;
       ctx.fillStyle=st.color+'bb';
@@ -4197,7 +4603,7 @@ function buildPanels(){
       const steps=S.quality[tt]||[];
       if(tt===3&&!hasText)continue;
       const y=tt===2?yT:(tt===1?yA:yX);
-      ctx.fillStyle='#6e7681';ctx.fillText(tt===2?'VIDEO':tt===1?'AUDIO':'SUBS',2,y+rowH/2);
+      ctx.fillStyle=TLC.faint;ctx.fillText(tt===2?'VIDEO':tt===1?'AUDIO':'SUBS',2,y+rowH/2);
       if(!steps.length)continue;
       let hue=0;
       for(const st of steps){
@@ -4226,19 +4632,19 @@ function buildPanels(){
       }
     }
     /* footer: quality switch note + legend (own strip, no overlap) */
-    ctx.fillStyle='rgba(22,27,34,0.8)';ctx.fillRect(0,60,W,8);
+    ctx.fillStyle=TLC.band;ctx.fillRect(0,60,W,8);
     const ff=S.markers.find(m=>m.type==='qswitch');
     if(ff){
       const note='⇄ quality ↑ '+fmtKbpsInt(ff.to)+' @'+fmtDur(ff.t-S.events[0]?.rel);
       ctx.textAlign='left';ctx.fillStyle='#d2a8ff';ctx.font='7px ui-monospace';ctx.textBaseline='middle';
       ctx.fillText(note,4,64);
     }
-    ctx.textAlign='right';ctx.fillStyle='#6e7681';ctx.font='7px ui-monospace';
+    ctx.textAlign='right';ctx.fillStyle=TLC.faint;ctx.font='7px ui-monospace';
     ctx.fillText('blue = video · green = audio · violet = subs · ⇄ = switch',W-4,64);
   });
   addPanel('BUFFER','ms of media',62,(ctx,W,H)=>{
     const pts=S.bufferSamples;
-    ctx.fillStyle='#484f58';ctx.font='8px ui-monospace';ctx.textBaseline='middle';
+    ctx.fillStyle=TLC.dim;ctx.font='8px ui-monospace';ctx.textBaseline='middle';
     const maxB=Math.max(5000,...pts.map(p=>p.v),2000);
     ctx.fillStyle='rgba(255,255,255,0.06)';
     ctx.fillRect(0,H-2,100,1);
@@ -4258,19 +4664,19 @@ function buildPanels(){
       ctx.font='8px ui-monospace';ctx.fillStyle='#7ee787';
       for(const p of pts){const x=xOf(p.t);if(x>8&&x<W-8&&p.v>500){ctx.textAlign=x>W-50?'right':'left';ctx.fillText(fmtDur(p.v),x+(x>W-50?-4:4),yOf(p.v)-4)}}
     }
-    ctx.fillStyle='#484f58';ctx.textAlign='left';
+    ctx.fillStyle=TLC.dim;ctx.textAlign='left';
     ctx.fillText('0',2,H-2);ctx.textAlign='right';ctx.fillText(fmtDur(maxB),W-2,8);
-    ctx.fillStyle='rgba(255,255,255,0.04)';ctx.fillRect(0,yOf(maxB/2),W,1);
+    ctx.fillStyle=TLC.grid3;ctx.fillRect(0,yOf(maxB/2),W,1);
   });
   addPanel('BANDWIDTH','actual vs ABR est',96,(ctx,W,H)=>{
     const y0=H-16,ymax=Math.max(3500,...S.loads.map(l=>l.kbps),...(S.estimates.map(e=>e.kbps)),3000);
     const yOf=k=>y0-(Math.min(k,ymax)/ymax)*(H-30);
-    ctx.fillStyle='#484f58';ctx.font='7px ui-monospace';ctx.textBaseline='middle';
+    ctx.fillStyle=TLC.dim;ctx.font='7px ui-monospace';ctx.textBaseline='middle';
     ctx.textAlign='left';
     for(const g of[1000,2000,3000,4000,ymax]){
       if(g>ymax*0.99)continue;
-      ctx.strokeStyle='rgba(255,255,255,0.04)';ctx.beginPath();ctx.moveTo(0,yOf(g));ctx.lineTo(W,yOf(g));ctx.stroke();
-      ctx.fillStyle='#6e7681';ctx.fillText(fmtKbpsInt(g)+'b',3,yOf(g));
+      ctx.strokeStyle=TLC.grid3;ctx.beginPath();ctx.moveTo(0,yOf(g));ctx.lineTo(W,yOf(g));ctx.stroke();
+      ctx.fillStyle=TLC.faint;ctx.fillText(fmtKbpsInt(g)+'b',3,yOf(g));
     }
     /* actual bars */
     for(const l of S.loads){
@@ -4295,16 +4701,16 @@ function buildPanels(){
     /* legend */
     ctx.font='7.5px ui-monospace';ctx.textBaseline='middle';
     ctx.fillStyle='#58a6ff';ctx.fillText('━ ABR estimate',6,10);
-    ctx.fillStyle='#1f6feb';ctx.fillRect(110,7,8,6);ctx.fillStyle='#c9d1d9';ctx.fillText('actual video',122,10);
-    ctx.fillStyle='#3fb950';ctx.fillRect(170,7,8,6);ctx.fillStyle='#c9d1d9';ctx.fillText('actual audio',182,10);
+    ctx.fillStyle='#1f6feb';ctx.fillRect(110,7,8,6);ctx.fillStyle=TLC.text;ctx.fillText('actual video',122,10);
+    ctx.fillStyle='#3fb950';ctx.fillRect(170,7,8,6);ctx.fillStyle=TLC.text;ctx.fillText('actual audio',182,10);
     ctx.fillStyle='#f78166';ctx.fillText('▣ slow',240,10);
   });
   netPanel=addPanel('NETWORK','waterfall',118,(ctx,W,H)=>{
-    ctx.font='7px ui-monospace';ctx.textBaseline='middle';ctx.fillStyle='#6e7681';
+    ctx.font='7px ui-monospace';ctx.textBaseline='middle';ctx.fillStyle=TLC.faint;
     for(let i=0;i<LANE_DEFS.length;i++){
       const y=i*19;
-      ctx.fillStyle='rgba(255,255,255,0.02)';ctx.fillRect(0,y,W,18);
-      ctx.fillStyle='#6e7681';ctx.textAlign='left';ctx.fillText(LANE_DEFS[i].label,3,y+9);
+      ctx.fillStyle=TLC.row;ctx.fillRect(0,y,W,18);
+      ctx.fillStyle=TLC.faint;ctx.textAlign='left';ctx.fillText(LANE_DEFS[i].label,3,y+9);
     }
     for(const l of S.loads){
       const x0=xOf(l.start),x1=xOf(l.end);if(x1<0||x0>W)continue;
@@ -4324,7 +4730,7 @@ function buildPanels(){
     const ops=S.operations||[];
     const hasAdMarkers=(S.events||[]).some(e=>e.event==='ad_start'||e.event==='ad_skipped_afc_policy');
     if(!ops.length&&!hasAdMarkers){
-      ctx.fillStyle='#484f58';ctx.font='8px ui-monospace,monospace';ctx.textBaseline='middle';
+      ctx.fillStyle=TLC.dim;ctx.font='8px ui-monospace,monospace';ctx.textBaseline='middle';
       ctx.fillText('no paired operations observed (_start / _end events)',4,H/2+1);
       return;
     }
@@ -4407,8 +4813,8 @@ function buildPanels(){
     for(let ri=0;ri<rows.length;ri++){
       const cat=rows[ri],evs=S.categories[cat]||[];
       const y0=ri*ROWH;
-      ctx.fillStyle='rgba(255,255,255,0.015)';ctx.fillRect(0,y0,W,ROWH);
-      ctx.strokeStyle='rgba(255,255,255,0.03)';ctx.beginPath();ctx.moveTo(0,y0+ROWH);ctx.lineTo(W,y0+ROWH);ctx.stroke();
+      ctx.fillStyle=TLC.row2;ctx.fillRect(0,y0,W,ROWH);
+      ctx.strokeStyle=TLC.rowLine;ctx.beginPath();ctx.moveTo(0,y0+ROWH);ctx.lineTo(W,y0+ROWH);ctx.stroke();
       for(const e of evs){
         const x=xOf(e.rel);if(x<-8||x>W+8)continue;
         const matched=S.filterText&&evtMatches(e);
@@ -4446,20 +4852,20 @@ function drawMinimap(){
   const cw=W,ch=cv._h=cv.clientHeight||44;
   ctx.setTransform((window.devicePixelRatio||1),0,0,(window.devicePixelRatio||1),0,0);
   ctx.clearRect(0,0,cw,ch);
-  ctx.fillStyle='#0d1117';ctx.fillRect(0,0,cw,ch);
+  ctx.fillStyle=TLC.miniBg;ctx.fillRect(0,0,cw,ch);
   const range=S.fullRange,nb=200,bins=new Array(nb).fill(0);
   for(const e of S.events){const b=Math.floor(e.rel/range*nb);if(b>=0&&b<nb)bins[b]++}
   const max=Math.max(1,...bins);
-  ctx.strokeStyle='#2a3442';
+  ctx.strokeStyle=TLC.miniLine;
   ctx.beginPath();
   for(let i=0;i<nb;i++){const x=i/nb*cw,y=ch-2-bins[i]/max*(ch-8);i===0?ctx.moveTo(x,y):ctx.lineTo(x,y)}
   ctx.lineTo(cw,ch);ctx.lineTo(0,ch);ctx.closePath();
-  ctx.fillStyle='rgba(88,166,255,0.10)';ctx.fill();
+  ctx.fillStyle=TLC.miniFill;ctx.fill();
   for(const st of S.stalls){ctx.fillStyle='rgba(218,54,51,0.8)';ctx.fillRect(st.start/range*cw,0,Math.max(1,st.end/range*cw-st.start/range*cw),ch)}
   ctx.strokeStyle='rgba(255,255,255,0.85)';ctx.lineWidth=1;
   const x0=S.view.v0/range*cw,x1=S.view.v1/range*cw;
   ctx.strokeRect(x0+0.5,0.5,Math.max(3,x1-x0)-1,ch-1);
-  ctx.fillStyle='rgba(88,166,255,0.08)';ctx.fillRect(x0,0,x1-x0,ch);
+  ctx.fillStyle=TLC.miniView;ctx.fillRect(x0,0,x1-x0,ch);
 }
 
 /* ═══════════════════════════ HEADER / KPI / CHIPS ═══════════════════════════ */
@@ -6328,6 +6734,23 @@ $('btnCsvCopy').onclick=copyCsvToClipboard;
 $('btnCsvDownload').onclick=downloadCsvFile;
 $('btnLoad').onclick=openFilePicker;
 $('btnSaveSessionProfiler').onclick=saveSessionProfiler;
+/* theme picker: Classic | Kiln, and the Kiln colour Blue | Orange. Saved in localStorage; the head script applies it before paint. */
+function syncThemePicker(){
+  const d=document.documentElement.dataset;
+  document.querySelectorAll('[data-theme-choice]').forEach(b=>{const on=b.dataset.themeChoice===d.theme;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));});
+  document.querySelectorAll('[data-accent-choice]').forEach(b=>{const on=b.dataset.accentChoice===d.accent;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));});
+}
+function applyTheme(theme,accent){
+  const d=document.documentElement.dataset;
+  if(theme==='classic'||theme==='kiln'){d.theme=theme;try{localStorage.setItem('exo_profiler_theme',theme);}catch(e){}}
+  if(accent==='blue'||accent==='orange'){d.accent=accent;try{localStorage.setItem('exo_profiler_accent',accent);}catch(e){}}
+  syncThemePicker();
+  refreshTimelinePalette();
+  if(panels.length)layoutPanels(); // Kiln changes paddings, so refit the canvases (layoutPanels ends in redraw)
+}
+document.querySelectorAll('[data-theme-choice]').forEach(b=>b.addEventListener('click',()=>applyTheme(b.dataset.themeChoice,null)));
+document.querySelectorAll('[data-accent-choice]').forEach(b=>b.addEventListener('click',()=>applyTheme(null,b.dataset.accentChoice)));
+syncThemePicker();
 $('btnBack').onclick=()=>{
   try {
     autoSaveProfilerSession('back_pressed');
