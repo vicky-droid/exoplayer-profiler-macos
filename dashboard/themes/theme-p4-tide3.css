@@ -1,0 +1,354 @@
+/* ==================================================================
+   theme-p4-tide3.css  ->  <html data-theme="tide3" data-accent="blue|orange">
+   target: dashboard/exoplayer_profiler_v4.html
+   Tide v3: deep-navy glass. Signature: one luminous line under the header and along the top of
+   the timeline's plot area (where time runs); on hover it lights the stroke of a notched card.
+   The line, buttons and every other accent use read one accent family: cyan-blue by default,
+   orange only when data-accent="orange". Cards 12/10px, buttons 8px, notch one 10px radius.
+   Type: DIN Alternate numerals tinted by status; SF for text.
+   ================================================================== */
+[data-theme="tide3"], [data-theme="tide3"][data-accent="blue"]{
+  --font-body:-apple-system,"SF Pro Text","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+  --font-display:-apple-system,"SF Pro Display","Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;
+  --font-num:"DIN Alternate","DIN 2014","Bahnschrift","Barlow Semi Condensed","Roboto Condensed",system-ui,sans-serif; --num-weight:700; --num-track:-.02em;
+  --num-size:clamp(1.9rem,2.6vw,2.7rem); --num-size-long:clamp(1.35rem,1.75vw,1.75rem); --num-size-device:clamp(1.15rem,1.45vw,1.45rem); --num-lh:1;
+  --bg:#0b1220; --panel:#121c2e; --panel2:#0e1726; --line:rgba(140,180,255,.13); --line2:rgba(140,180,255,.22); --line3:rgba(160,190,240,.4);
+  --text:#eef3fb; --muted:#a9b6ca; --faint:#97a5ba;
+  /* status: fixed, independent of the accent */
+  --red:#ff8a86; --amber:#f3d264; --green:#6fe3b4; --purple:#b7a2ff; --info:#8fb6ff;
+  --on-amber:#2a1f00; --on-red:#2a0808;
+  --warn-soft:#2a2b26; --bad-soft:#2d2330; --info-soft:#1a2a47; --good-soft:#15303a;
+  --num:#eef3fb; --num-good:#8ff0c6; --num-warn:#f7dc72; --num-bad:#ff9d99;
+  /* accent: blue (default) */
+  --accent:#38c9f0; --accent-text:#6fdcff; --accent-ring:rgba(56,201,240,.45); --accent-soft:rgba(56,201,240,.14);
+  --accent-fill:linear-gradient(135deg,#3b7bff,#38c9f0); --accent-ink:#04121f;
+  --accent-shadow:0 0 0 1px rgba(158,243,255,.3),0 4px 16px -4px rgba(56,190,255,.6);
+  --glow-a:#3b6bff; --glow-b:#38c9f0; --glow-c:#9ef3ff; --glow-bloom:rgba(56,201,240,.7); --glow-haze:rgba(56,201,240,.3);
+  --num-acc:var(--accent-text);
+  /* surfaces */
+  --page-bg:radial-gradient(1200px 620px at 85% -15%,rgba(70,120,255,.10),transparent 60%),radial-gradient(900px 600px at -10% 30%,rgba(70,100,255,.09),transparent 60%),linear-gradient(180deg,#0c1424,#090f1b);
+  --header-bg:rgba(11,18,32,.82); --header-shadow:none;
+  --card:linear-gradient(165deg,rgba(255,255,255,.07),rgba(255,255,255,.02) 60%),#0f1727;
+  --card-solid:#14203a; --well:rgba(6,12,24,.6); --sheet:#101a2d;
+  --card-inset:inset 0 1px 0 rgba(255,255,255,.09); --card-shadow:var(--card-inset);
+  --r-card:12px; --r-card2:10px; --btn-r:8px; --btn-r-sm:6px;
+  --btn:rgba(255,255,255,.06); --btn-hover:rgba(255,255,255,.1); --chip-bg:rgba(255,255,255,.04);
+  --hint-bg:rgba(255,255,255,.07); --hint-shadow:inset 0 1px 0 rgba(255,255,255,.12);
+  --notch-line:rgba(140,180,255,.16);
+  --notch-hot:linear-gradient(90deg,rgba(140,180,255,.16) 35%,var(--glow-a) 66%,var(--glow-b) 84%,var(--glow-c));
+  --notch-hot-sm:linear-gradient(90deg,rgba(140,180,255,.16) 55%,var(--glow-a) 80%,var(--glow-b) 92%,var(--glow-c));
+  --stack-bg:#0f1828; --stack-line:rgba(140,180,255,.14); --plabel-bg:#111b2b; --plabel-text:#b5c2d6; --plabel-sub:#97a5ba;
+  --stack-shadow:var(--card-inset);
+  --dock-bg:rgba(16,26,44,.84); --dock-shadow:0 18px 44px -12px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.08);
+  --pop-shadow:0 24px 60px -16px rgba(0,0,0,.85),0 0 0 1px rgba(140,180,255,.06),inset 0 1px 0 rgba(255,255,255,.07);
+  --scrim:rgba(4,8,16,.7);
+}
+/* accent: orange, only when chosen. The navy ground stays; the line becomes ember. */
+[data-theme="tide3"][data-accent="orange"]{
+  --accent:#ff9a4d; --accent-text:#ffb27a; --accent-ring:rgba(255,154,77,.5); --accent-soft:rgba(255,154,77,.14);
+  --accent-fill:linear-gradient(135deg,#ff7a3d,#ffae5c); --accent-ink:#1f0b00;
+  --accent-shadow:0 0 0 1px rgba(255,210,168,.3),0 4px 16px -4px rgba(255,130,60,.6);
+  --glow-a:#ff6a2b; --glow-b:#ff9a4d; --glow-c:#ffd2a8; --glow-bloom:rgba(255,140,70,.65); --glow-haze:rgba(255,140,70,.28);
+}
+
+/* ---------- 1. page vars the v4 page already reads (so inline var(--x) follows the theme) ---------- */
+[data-theme="tide3"]{ color-scheme:dark; font-family:var(--font-body); }
+[data-theme="tide3"], [data-theme="tide3"] body{ background:var(--page-bg); color:var(--text); font-family:var(--font-body); }
+[data-theme="tide3"] body{ background-attachment:fixed; -webkit-font-smoothing:antialiased; }
+[data-theme="tide3"] #app{ gap:16px; padding:0 28px 36px; }
+[data-theme="tide3"] ::selection{ background:var(--accent-soft); color:var(--text); }
+[data-theme="tide3"] ::-webkit-scrollbar-track{ background:transparent; }
+[data-theme="tide3"] ::-webkit-scrollbar-thumb{ background:var(--line2); border-radius:6px; }
+[data-theme="tide3"] input{ caret-color:var(--accent); }
+
+/* ---------- 2. header ---------- */
+[data-theme="tide3"] #header{ background:var(--header-bg); border:0; border-bottom:1px solid var(--line); box-shadow:var(--header-shadow);
+  backdrop-filter:blur(22px) saturate(150%); -webkit-backdrop-filter:blur(22px) saturate(150%); margin:0 -28px; padding:14px 30px; }
+[data-theme="tide3"] #header .ttl{ font-family:var(--font-display); font-size:1.22rem; font-weight:700; letter-spacing:-.02em; color:var(--text); }
+[data-theme="tide3"] #header .ttl small{ background:var(--accent-soft); color:var(--accent-text); border-radius:999px; padding:3px 9px; font-weight:700; }
+[data-theme="tide3"] #meta{ color:var(--muted); font-size:.78rem; }
+[data-theme="tide3"] #meta b{ color:var(--text); font-weight:600; }
+[data-theme="tide3"] #meta code{ color:var(--muted) !important; }
+[data-theme="tide3"] #meta span[style*="border-radius:999px"]{ border-color:var(--line2) !important; color:var(--muted) !important; background:var(--chip-bg); }
+[data-theme="tide3"] #copyIdBtn{ background:var(--btn) !important; border-color:var(--line2) !important; color:var(--text) !important; border-radius:999px !important; min-height:0; }
+[data-theme="tide3"] #sessionPicker{ background:var(--btn) !important; color:var(--text) !important; border-color:var(--line2) !important; }
+[data-theme="tide3"] #schemaBanner{ background:var(--warn-soft) !important; }
+
+/* ---------- 3. buttons ---------- */
+[data-theme="tide3"] button{ background:var(--btn); border:1px solid var(--line2); color:var(--text); border-radius:var(--btn-r);
+  font-family:var(--font-body); font-weight:600; transition:background .15s,border-color .15s,box-shadow .15s; }
+[data-theme="tide3"] button:hover{ background:var(--btn-hover); border-color:var(--line3); }
+[data-theme="tide3"] button.primary{ background:var(--accent-fill); border-color:transparent; color:var(--accent-ink); box-shadow:var(--accent-shadow); }
+[data-theme="tide3"] button.primary:hover{ background:var(--accent-fill); filter:brightness(1.07); }
+[data-theme="tide3"] button.on{ border-color:var(--accent); color:var(--accent-text); background:var(--accent-soft); }
+[data-theme="tide3"] button.danger{ color:var(--red); }
+[data-theme="tide3"] .chip:focus-visible, [data-theme="tide3"] button:focus-visible, [data-theme="tide3"] input:focus-visible, [data-theme="tide3"] summary:focus-visible, [data-theme="tide3"] .dg:focus-visible{
+  outline:2px solid var(--accent); outline-offset:2px; }
+
+/* ---------- 4. KPI cards ---------- */
+[data-theme="tide3"] #kpis{ gap:14px; }
+[data-theme="tide3"] .kpi{ background:var(--card); border:1px solid var(--line); border-radius:var(--r-card); box-shadow:var(--card-shadow);
+  min-height:138px; padding:18px 20px 16px; isolation:isolate; }
+[data-theme="tide3"] .kpi.warn, [data-theme="tide3"] .kpi.good, [data-theme="tide3"] .kpi.bad, [data-theme="tide3"] .kpi.acc{ border-top:1px solid var(--line); }
+[data-theme="tide3"] .kpi .v{ font-family:var(--font-num); font-weight:var(--num-weight); letter-spacing:var(--num-track); color:var(--num); font-size:clamp(1.5rem,2.4vw,2.4rem); }
+[data-theme="tide3"] .kpi.warn .v{ color:var(--num-warn); } [data-theme="tide3"] .kpi.good .v{ color:var(--num-good); }
+[data-theme="tide3"] .kpi.bad .v{ color:var(--num-bad); } [data-theme="tide3"] .kpi.acc .v{ color:var(--num-acc); }
+[data-theme="tide3"] .kpi .v .unit{ color:var(--muted); font-family:var(--font-body); }
+[data-theme="tide3"] .kpi .l{ color:var(--muted); font-size:.8rem; font-weight:600; text-transform:none; letter-spacing:.01em; justify-content:flex-start; gap:8px; }
+[data-theme="tide3"] .kpi .pop-hint{ margin-left:auto; color:var(--muted); opacity:1; font-size:.68rem; font-weight:600; }
+[data-theme="tide3"] .kpi .s{ color:var(--faint); font-size:.78rem; }
+[data-theme="tide3"] .kpi.has-pop:hover{ border-color:var(--line3); transform:none; }
+[data-theme="tide3"] .kpi:focus-within{ box-shadow:0 0 0 3px var(--accent-soft); }
+/* status = shape + colour: ring+tick good, triangle+! warn, square+x bad, diamond accent */
+[data-theme="tide3"] .kpi.good .l::before, [data-theme="tide3"] .kpi.warn .l::before, [data-theme="tide3"] .kpi.bad .l::before, [data-theme="tide3"] .kpi.acc .l::before{
+  display:inline-grid; place-items:center; flex:none; width:18px; height:18px; font-size:.62rem; font-weight:800; line-height:1; font-family:var(--font-body); }
+[data-theme="tide3"] .kpi.good .l::before{ content:"\2713"; color:var(--green); border:2px solid var(--green); border-radius:50%; width:14px; height:14px; font-size:.56rem; }
+[data-theme="tide3"] .kpi.warn .l::before{ content:"!"; color:var(--on-amber); background:var(--amber); clip-path:polygon(50% 0,100% 100%,0 100%); padding-top:5px; width:19px; }
+[data-theme="tide3"] .kpi.bad .l::before{ content:"\00D7"; color:var(--on-red); background:var(--red); border-radius:4px; width:15px; height:15px; font-size:.8rem; }
+[data-theme="tide3"] .kpi.acc .l::before{ content:""; background:var(--accent); width:10px; height:10px; transform:rotate(45deg); border-radius:2px; margin:0 4px; }
+
+/* ---------- 5. session diagnosis ---------- */
+[data-theme="tide3"] #diagnosis{ border-top:0; padding-top:4px; gap:10px; }
+[data-theme="tide3"] #diagHead{ padding:6px 2px 2px; }
+[data-theme="tide3"] #diagHead b{ text-transform:none; letter-spacing:-.01em; font-family:var(--font-display); font-size:1.08rem; color:var(--text); font-weight:700; }
+[data-theme="tide3"] #diagHead span{ color:var(--muted); font-size:.78rem; }
+[data-theme="tide3"] .dg{ background:var(--card); border:1px solid var(--line); border-radius:var(--r-card2); position:relative; padding:16px 18px 16px 24px; box-shadow:var(--card-shadow); }
+[data-theme="tide3"] .dg::before{ content:""; position:absolute; left:0; top:16px; bottom:16px; width:4px; border-radius:0 4px 4px 0; background:var(--sev); }
+[data-theme="tide3"] .dg.warn{ --sev:var(--amber); } [data-theme="tide3"] .dg.crit{ --sev:var(--red); } [data-theme="tide3"] .dg.info{ --sev:var(--info); } [data-theme="tide3"] .dg.good{ --sev:var(--green); }
+[data-theme="tide3"] .dg .sev{ background:var(--sev-soft); color:var(--sev); border:1px solid color-mix(in srgb,var(--sev) 38%,transparent); border-radius:999px; padding:3px 10px; font-size:.62rem; }
+[data-theme="tide3"] .dg.warn .sev{ --sev-soft:var(--warn-soft); } [data-theme="tide3"] .dg.crit .sev{ --sev-soft:var(--bad-soft); }
+[data-theme="tide3"] .dg.info .sev{ --sev-soft:var(--info-soft); } [data-theme="tide3"] .dg.good .sev{ --sev-soft:var(--good-soft); }
+[data-theme="tide3"] .dg .t{ color:var(--text); font-family:var(--font-display); }
+[data-theme="tide3"] .dg .d{ color:var(--muted); }
+[data-theme="tide3"] .dg .jump{ color:var(--accent-text); font-size:.9rem; }
+[data-theme="tide3"] .dg:hover{ border-color:var(--line3); transform:none; }
+[data-theme="tide3"] .dg code{ color:var(--info); }
+
+/* ---------- 6. device report ---------- */
+[data-theme="tide3"] details#deviceRep{ background:var(--card); border:1px solid var(--line); border-radius:var(--r-card2); padding:12px 18px; box-shadow:var(--card-shadow); }
+[data-theme="tide3"] details#deviceRep summary{ text-transform:none; letter-spacing:0; color:var(--text); font-family:var(--font-display); font-size:.92rem; }
+[data-theme="tide3"] #deviceBody{ background:var(--well); border-color:var(--line); color:var(--muted); border-radius:calc(var(--r-card2) - 6px); }
+[data-theme="tide3"] #deviceBody h4{ text-transform:none; letter-spacing:0; color:var(--text); font-size:.78rem; border-bottom-color:var(--line); }
+[data-theme="tide3"] #deviceBody .dev-row{ border-bottom-color:var(--line); }
+[data-theme="tide3"] #deviceBody .dev-row .k{ color:var(--muted); text-transform:none; letter-spacing:0; font-size:.74rem; }
+[data-theme="tide3"] #deviceBody .dev-row span:last-child{ color:var(--text); }
+
+/* ---------- 7. filter bar + chips ---------- */
+[data-theme="tide3"] #toolbar{ background:var(--card); border:1px solid var(--line); border-radius:var(--r-card2); box-shadow:var(--card-shadow); padding:10px 12px; }
+[data-theme="tide3"] #search{ background:var(--well); border:1px solid var(--line2); border-radius:999px; color:var(--text); padding:10px 18px; font-family:var(--font-body); }
+[data-theme="tide3"] #search::placeholder{ color:var(--faint); }
+[data-theme="tide3"] #search:focus{ border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft); }
+[data-theme="tide3"] #searchCount{ color:var(--muted); }
+[data-theme="tide3"] .chip{ background:var(--chip-bg); border-color:var(--line2); color:var(--text); border-radius:999px; }
+[data-theme="tide3"] .chip .n{ opacity:1; color:var(--muted); }
+[data-theme="tide3"] .chip.hidden{ opacity:.55; }
+
+/* ---------- 8. findings strip (inline styles at v4 html 4654-4670) ---------- */
+[data-theme="tide3"] #findingsStrip{ gap:14px !important; }
+[data-theme="tide3"] #findingsStrip .finding-card{ background:var(--card) !important; border:1px solid var(--line) !important; border-radius:var(--r-card2) !important;
+  padding:16px 18px !important; box-shadow:inset 4px 0 0 var(--sev), var(--card-shadow); flex-basis:360px !important; }
+[data-theme="tide3"] #findingsStrip .finding-card[style*="#f85149"]{ --sev:var(--red); --sev-soft:var(--bad-soft); }
+[data-theme="tide3"] #findingsStrip .finding-card[style*="#d29922"]{ --sev:var(--amber); --sev-soft:var(--warn-soft); }
+[data-theme="tide3"] #findingsStrip .finding-card[style*="#58a6ff"]{ --sev:var(--info); --sev-soft:var(--info-soft); }
+[data-theme="tide3"] #findingsStrip .finding-card span[style*="color:#fff"]{ color:var(--text) !important; font-family:var(--font-display); }
+[data-theme="tide3"] #findingsStrip .finding-card span[style*="font-weight:800"]{ background:var(--sev-soft) !important; color:var(--sev) !important;
+  border:1px solid color-mix(in srgb,var(--sev) 38%,transparent); border-radius:999px !important; padding:2px 9px !important; }
+[data-theme="tide3"] #findingsStrip .finding-card div[style*="border-top"]{ border-top-color:var(--line) !important; }
+[data-theme="tide3"] #findingsStrip .finding-card span[style*="var(--accent)"]{ color:var(--accent-text) !important; }
+
+/* ---------- 9. track chips (inline styles at v4 html 4080-4084) ---------- */
+[data-theme="tide3"] #tlLegend{ color:var(--muted) !important; gap:8px !important; margin-bottom:10px !important; font-size:.74rem !important; }
+[data-theme="tide3"] #tlLegend button{ background:var(--chip-bg) !important; border:1px solid var(--line2) !important; color:var(--text) !important;
+  border-radius:999px !important; padding:5px 12px !important; min-height:30px; font-size:.72rem !important; }
+[data-theme="tide3"] #tlLegend button:hover{ border-color:var(--line3) !important; }
+[data-theme="tide3"] #tlLegend button[aria-pressed="false"]{ text-decoration:line-through; }
+[data-theme="tide3"] #tlLegend button i{ border-radius:3px !important; }
+
+/* ---------- 10. timeline stack (canvas fill #11151c is hard-coded in JS, line 3518) ---------- */
+[data-theme="tide3"] #stack{ background:var(--stack-bg); border:1px solid var(--stack-line); border-radius:var(--r-card); box-shadow:var(--stack-shadow); }
+[data-theme="tide3"] .panel+.panel{ border-top-color:var(--stack-line); }
+[data-theme="tide3"] .plabel{ background:var(--plabel-bg); border-right-color:var(--stack-line); color:var(--plabel-text); letter-spacing:.09em; font-size:.64rem; font-family:var(--font-body); }
+[data-theme="tide3"] .plabel .sub{ color:var(--plabel-sub); text-transform:none; letter-spacing:0; font-size:.62rem; }
+[data-theme="tide3"] .pwrap canvas, [data-theme="tide3"] .scrollwrap canvas{ background:none; }
+[data-theme="tide3"] #minimapWrap{ background:var(--stack-bg); border:1px solid var(--stack-line); border-radius:var(--r-card2); padding:10px 14px; }
+[data-theme="tide3"] #minimap{ border-radius:8px; }
+
+/* ---------- 11. status bar: floating dock ---------- */
+[data-theme="tide3"] #status{ background:var(--dock-bg); border:1px solid var(--line2); border-radius:999px; color:var(--muted); box-shadow:var(--dock-shadow);
+  backdrop-filter:blur(18px) saturate(150%); -webkit-backdrop-filter:blur(18px) saturate(150%); bottom:14px; padding:6px 8px 6px 22px; }
+[data-theme="tide3"] #status .r{ color:var(--muted); }
+[data-theme="tide3"] #status .zoomBtns button{ background:var(--btn); border-color:var(--line2); color:var(--text); border-radius:999px; padding:4px 12px; }
+[data-theme="tide3"] #status .zoomBtns button:hover{ background:var(--btn-hover); }
+
+/* ---------- 12. overlays ---------- */
+[data-theme="tide3"] #drawer, [data-theme="tide3"] #tableBox, [data-theme="tide3"] #specBox, [data-theme="tide3"] #kpiPop{ background:var(--sheet); border-color:var(--line2); }
+[data-theme="tide3"] #kpiPop{ border-radius:var(--r-card2); }
+[data-theme="tide3"] .kpi-pop-head, [data-theme="tide3"] .kpi-pop-foot{ background:var(--card-solid); border-color:var(--line); }
+[data-theme="tide3"] #drawerHead, [data-theme="tide3"] #specHead, [data-theme="tide3"] #tableHead{ border-bottom-color:var(--line); background:transparent; }
+[data-theme="tide3"] #tip{ background:var(--sheet); border-color:var(--line2); color:var(--text); }
+[data-theme="tide3"] #tip .t{ color:var(--text); }
+[data-theme="tide3"] .dw .kv b{ color:var(--accent-text); }
+[data-theme="tide3"] .dw h4{ color:var(--muted); border-bottom-color:var(--line); }
+[data-theme="tide3"] th{ background:var(--card-solid); color:var(--muted); border-bottom-color:var(--line2); }
+[data-theme="tide3"] td{ border-bottom-color:var(--line); color:var(--text); }
+[data-theme="tide3"] tr:hover td{ background:var(--btn-hover); }
+[data-theme="tide3"] #tableSearch{ background:var(--well); border-color:var(--line2); color:var(--text); }
+[data-theme="tide3"] #modal, [data-theme="tide3"] #specModal{ background:var(--scrim); }
+[data-theme="tide3"] #forensicModal>div{ background:var(--sheet) !important; border-color:var(--line2) !important; }
+[data-theme="tide3"] #forensicModal>div>div{ border-color:var(--line) !important; }
+[data-theme="tide3"] #csvPreview{ background:var(--well) !important; }
+[data-theme="tide3"] #dropzone{ background:var(--page-bg); }
+[data-theme="tide3"] #dzBox{ background:var(--card-solid); border-color:var(--line2); border-radius:var(--r-card); }
+[data-theme="tide3"] #dzBox:hover, [data-theme="tide3"] #dzBox.drag{ border-color:var(--accent); background:var(--card-solid); }
+[data-theme="tide3"] #dzBox h1 span{ color:var(--accent-text); }
+[data-theme="tide3"] #dzBox p, [data-theme="tide3"] #dzBox .tips{ color:var(--muted); border-top-color:var(--line); }
+
+@media (prefers-reduced-motion:reduce){ [data-theme="tide3"] *{ transition:none !important; animation:none !important; } }
+@media (max-width:720px){ [data-theme="tide3"] #app{ padding:0 12px 24px; } [data-theme="tide3"] #header{ margin:0 -12px; padding:12px 16px; } [data-theme="tide3"] #status{ border-radius:18px; } }
+
+/* ================= the notch (v3): smaller, crisp, one radius =================
+   A card that opens something has its top-right corner cut away and its control sits in the cut.
+   Geometry: pocket = control + 4px gutter. Every turn (the two convex shoulders and the concave
+   fillet) is 10px; the control's corners are 6px, so the fillet is concentric with them.
+   ::before is the 1px stroke, ::after the fill inset 1px, both cut by the same mask.
+   At rest the stroke is neutral; on hover it takes the accent near the control, and the control fills. */
+[data-theme="tide3"] .kpi{ justify-content:flex-start; gap:0; padding:4px 18px 16px 20px; min-height:146px; isolation:isolate;
+  border-radius:var(--r-card); overflow:visible; }
+[data-theme="tide3"] .kpi .l{ order:-1; min-height:32px; margin:0; padding:0; }
+[data-theme="tide3"] .kpi.has-pop .l{ padding-right:92px; }
+[data-theme="tide3"] .kpi .v{ margin-top:12px; white-space:normal; overflow:visible; text-overflow:clip; text-wrap:balance; overflow-wrap:anywhere;
+  font-size:var(--num-size); line-height:var(--num-lh); font-variant-numeric:tabular-nums lining-nums; }
+[data-theme="tide3"] .kpi[data-kpi-type="network"] .v{ font-size:var(--num-size-long); }
+[data-theme="tide3"] .kpi[data-kpi-type="device"] .v{ font-size:var(--num-size-device); overflow-wrap:normal; word-break:normal; }
+[data-theme="tide3"] .kpi .v .unit{ font-size:.46em; margin-left:3px; letter-spacing:0; font-weight:600; }
+[data-theme="tide3"] .kpi .s{ margin-top:auto; padding-top:12px; line-height:1.4; }
+[data-theme="tide3"] #kpi-tracks .v{ margin-top:12px; letter-spacing:0; font-family:var(--font-body); padding-top:0 !important; }
+[data-theme="tide3"] #kpi-tracks .v > div{ margin-bottom:5px !important; }
+
+[data-theme="tide3"] .kpi.has-pop{ background:transparent; border:1px solid transparent; box-shadow:none; }
+[data-theme="tide3"] .kpi.has-pop::before, [data-theme="tide3"] .kpi.has-pop::after{ content:""; position:absolute; pointer-events:none; -webkit-mask:linear-gradient(#000 0 0),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='46'%3E%3Cpath d='M0 0H96V46A10 10 0 0 0 86 36H20A10 10 0 0 1 10 26V10A10 10 0 0 0 0 0Z'/%3E%3C/svg%3E") top right/96px 46px no-repeat; -webkit-mask-composite:xor; mask:linear-gradient(#000 0 0),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='46'%3E%3Cpath d='M0 0H96V46A10 10 0 0 0 86 36H20A10 10 0 0 1 10 26V10A10 10 0 0 0 0 0Z'/%3E%3C/svg%3E") top right/96px 46px no-repeat; mask-composite:exclude; }
+[data-theme="tide3"] .kpi.has-pop::before{ inset:-1px; z-index:-2; border-radius:var(--r-card); background:var(--notch-line); }
+[data-theme="tide3"] .kpi.has-pop::after{ inset:0; z-index:-1; border-radius:calc(var(--r-card) - 1px); background:var(--card); box-shadow:var(--card-inset); }
+[data-theme="tide3"] .kpi.has-pop:hover::before{ background:var(--notch-hot); }
+[data-theme="tide3"] .kpi.has-pop .pop-hint{ position:absolute; top:4px; right:4px; width:78px; height:28px; margin:0; padding:0;
+  display:inline-flex; align-items:center; justify-content:center; gap:4px; border-radius:6px; opacity:1;
+  background:var(--hint-bg); border:1px solid var(--line2); color:var(--text); font-family:var(--font-body);
+  font-size:.72rem; font-weight:600; letter-spacing:.01em; box-shadow:var(--hint-shadow);
+  transition:background .16s ease,color .16s ease,box-shadow .16s ease,border-color .16s ease; }
+[data-theme="tide3"] .kpi.has-pop:hover .pop-hint{ background:var(--accent-fill); border-color:transparent; color:var(--accent-ink); box-shadow:var(--accent-shadow); }
+[data-theme="tide3"] .kpi.has-pop:hover{ border-color:transparent; }
+
+/* diagnosis rows: same cut, square-ish jump control */
+[data-theme="tide3"] .dg{ background:transparent; border:1px solid transparent; box-shadow:none; isolation:isolate; min-height:82px;
+  border-radius:var(--r-card2); padding:16px 58px 16px 22px; align-items:flex-start; }
+[data-theme="tide3"] .dg::before, [data-theme="tide3"] .dg::after{ content:""; position:absolute; pointer-events:none; top:auto; bottom:auto; left:auto; width:auto; -webkit-mask:linear-gradient(#000 0 0),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='46' height='46'%3E%3Cpath d='M0 0H46V46A10 10 0 0 0 36 36H20A10 10 0 0 1 10 26V10A10 10 0 0 0 0 0Z'/%3E%3C/svg%3E") top right/46px 46px no-repeat; -webkit-mask-composite:xor; mask:linear-gradient(#000 0 0),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='46' height='46'%3E%3Cpath d='M0 0H46V46A10 10 0 0 0 36 36H20A10 10 0 0 1 10 26V10A10 10 0 0 0 0 0Z'/%3E%3C/svg%3E") top right/46px 46px no-repeat; mask-composite:exclude; }
+[data-theme="tide3"] .dg::before{ inset:-1px; z-index:-2; border-radius:var(--r-card2); background:var(--notch-line); }
+[data-theme="tide3"] .dg::after{ inset:0; z-index:-1; border-radius:calc(var(--r-card2) - 1px); background:var(--card);
+  box-shadow:inset 3px 0 0 var(--sev),var(--card-inset); }
+[data-theme="tide3"] .dg:hover{ border-color:transparent; }
+[data-theme="tide3"] .dg:hover::before{ background:var(--notch-hot-sm); }
+[data-theme="tide3"] .dg .jump{ position:absolute; top:4px; right:4px; width:28px; height:28px; margin:0; display:grid; place-items:center;
+  border-radius:6px; background:var(--hint-bg); border:1px solid var(--line2); color:var(--accent-text); font-size:.86rem; line-height:1;
+  box-shadow:var(--hint-shadow); transition:background .16s ease,color .16s ease,box-shadow .16s ease; }
+[data-theme="tide3"] .dg:hover .jump{ background:var(--accent-fill); color:var(--accent-ink); border-color:transparent; box-shadow:var(--accent-shadow); }
+/* the top-right corner is cut away by the notch; a radius there only leaves an anti-alias seam outside the shoulder */
+[data-theme="tide3"] .kpi.has-pop::before, [data-theme="tide3"] .kpi.has-pop::after, [data-theme="tide3"] .dg::before, [data-theme="tide3"] .dg::after{ border-top-right-radius:0; }
+[data-theme="tide3"] .dg .sev{ margin-top:2px; }
+[data-theme="tide3"] .dg .t{ font-size:1rem; font-weight:600; letter-spacing:-.005em; line-height:1.3; }
+[data-theme="tide3"] .dg .d{ font-size:.84rem; line-height:1.5; margin-top:4px; }
+
+/* plain cards (no action): same radius and stroke, no cut */
+[data-theme="tide3"] .kpi:not(.has-pop){ background:var(--card); border:1px solid var(--line); box-shadow:var(--card-inset); }
+
+/* the popover the notch opens */
+[data-theme="tide3"] #kpiPop{ border-radius:var(--r-card); border:1px solid var(--line2); background:var(--sheet); box-shadow:var(--pop-shadow); }
+[data-theme="tide3"] .kpi-pop-head{ background:transparent; border-bottom:1px solid var(--line); padding:14px 18px; }
+[data-theme="tide3"] .kpi-pop-title{ font-family:var(--font-display); font-size:.92rem; }
+[data-theme="tide3"] .kpi-pop-subhead{ text-transform:none; letter-spacing:0; color:var(--muted); font-size:.74rem; font-weight:600; }
+[data-theme="tide3"] .kpi-pop-row, [data-theme="tide3"] .kpi-pop-tag{ border-bottom-color:var(--line); }
+[data-theme="tide3"] .kpi-pop-badge{ border-radius:999px; padding:2px 9px; }
+[data-theme="tide3"] .kpi-pop-badge.bad{ background:var(--bad-soft); color:var(--red); border-color:color-mix(in srgb,var(--red) 38%,transparent); }
+[data-theme="tide3"] .kpi-pop-badge.warn{ background:var(--warn-soft); color:var(--amber); border-color:color-mix(in srgb,var(--amber) 38%,transparent); }
+[data-theme="tide3"] .kpi-pop-badge.good{ background:var(--good-soft); color:var(--green); border-color:color-mix(in srgb,var(--green) 38%,transparent); }
+[data-theme="tide3"] .kpi-pop-badge.acc{ background:var(--info-soft); color:var(--info); border-color:color-mix(in srgb,var(--info) 38%,transparent); }
+
+/* rhythm: 8px grid, 16px between blocks */
+[data-theme="tide3"] #app{ gap:16px; }
+[data-theme="tide3"] #kpis{ gap:14px; }
+[data-theme="tide3"] #diagnosis{ gap:10px; }
+[data-theme="tide3"] #diagHead b{ font-size:1.125rem; letter-spacing:-.01em; }
+[data-theme="tide3"] #diagHead span{ font-size:.8rem; }
+[data-theme="tide3"] #findingsStrip .finding-card{ flex:1 1 320px !important; }
+[data-theme="tide3"] #findingsStrip .finding-card span[style*="font-weight:800"]{ font-size:.62rem !important; letter-spacing:.04em; }
+[data-theme="tide3"] .kpi .l{ font-size:.84rem; font-weight:600; letter-spacing:0; }
+[data-theme="tide3"] .kpi .s{ font-size:.8rem; }
+@media (max-width:720px){ [data-theme="tide3"] .kpi{ min-height:128px; } [data-theme="tide3"] .dg{ padding-right:54px; } }
+
+/* ---------- tide3: glass, the line, numerals ---------- */
+/* blur budget: two elements only */
+[data-theme="tide3"] #header{ backdrop-filter:blur(12px) saturate(140%); -webkit-backdrop-filter:blur(12px) saturate(140%); position:sticky; border-bottom-color:transparent; }
+[data-theme="tide3"] #status{ backdrop-filter:blur(12px) saturate(140%); -webkit-backdrop-filter:blur(12px) saturate(140%); }
+[data-theme="tide3"] #findingsStrip .finding-card{ background:var(--card) !important; box-shadow:inset 3px 0 0 var(--sev),var(--card-inset) !important; }
+/* the line: 1px core + bloom, spanning the content column; reads the accent's glow stops */
+[data-theme="tide3"] #header::after{ content:""; position:absolute; left:28px; right:28px; bottom:-1px; height:1px; pointer-events:none;
+  background:linear-gradient(90deg,transparent 0%,var(--glow-a) 18%,var(--glow-b) 60%,var(--glow-c) 80%,transparent 100%);
+  box-shadow:0 0 6px var(--glow-bloom),0 0 18px var(--glow-haze); }
+[data-theme="tide3"] #stack{ position:relative; overflow:hidden; background:var(--stack-bg); border:1px solid var(--line); box-shadow:var(--card-inset); }
+[data-theme="tide3"] #stack::before{ content:""; position:absolute; left:118px; right:0; top:0; height:1px; z-index:5; pointer-events:none;
+  background:linear-gradient(90deg,var(--glow-a),var(--glow-b) 55%,transparent);
+  box-shadow:0 0 6px var(--glow-bloom),0 0 16px var(--glow-haze); }
+[data-theme="tide3"] .plabel{ background:var(--plabel-bg); border-right:1px solid var(--line); color:var(--plabel-text);
+  text-transform:none; letter-spacing:.02em; font-size:.7rem; font-weight:600; }
+[data-theme="tide3"] .plabel .sub{ color:var(--plabel-sub); font-size:.64rem; }
+[data-theme="tide3"] .panel+.panel{ border-top-color:rgba(140,180,255,.08); }
+[data-theme="tide3"] #minimapWrap{ background:var(--card); border:1px solid var(--line); padding:10px 14px; box-shadow:var(--card-inset); }
+/* numerals: DIN, tight, tinted by status; units drop back */
+[data-theme="tide3"] .kpi .v{ font-weight:700; }
+[data-theme="tide3"] .kpi .v .unit{ color:var(--muted); font-family:var(--font-num); font-weight:700; margin-left:2px; }
+[data-theme="tide3"] .kpi.good .l::before, [data-theme="tide3"] .kpi.warn .l::before, [data-theme="tide3"] .kpi.bad .l::before{ filter:drop-shadow(0 0 4px color-mix(in srgb,currentColor 40%,transparent)); }
+[data-theme="tide3"] button.primary{ border:0; }
+[data-theme="tide3"] .kpi.has-pop:hover .pop-hint, [data-theme="tide3"] .dg:hover .jump{ color:var(--accent-ink); }
+
+/* ================= v3: shape and accent wiring =================
+   Radii: cards --r-card 12 / --r-card2 10; buttons --btn-r 8 (small buttons --btn-r-sm 6);
+   999px only for true pills: version tag, severity badges, popover badges, the package tag.
+   Accent: everything below reads --accent / --accent-text / --accent-fill / --accent-ink /
+   --accent-soft / --accent-ring. Status colours (--green, --amber, --red) never change with it. */
+[data-theme="tide3"] button{ border-radius:var(--btn-r); }
+[data-theme="tide3"] #copyIdBtn{ border-radius:var(--btn-r-sm) !important; }
+[data-theme="tide3"] #status .zoomBtns button{ border-radius:var(--btn-r-sm); }
+[data-theme="tide3"] #search{ border-radius:var(--btn-r); }
+[data-theme="tide3"] #tableSearch{ border-radius:var(--btn-r); }
+[data-theme="tide3"] .chip{ border-radius:var(--btn-r-sm); }
+[data-theme="tide3"] .chip:hover{ border-color:var(--accent); }
+[data-theme="tide3"] #tlLegend button{ border-radius:var(--btn-r-sm) !important; }
+[data-theme="tide3"] #status{ border-radius:var(--r-card); }
+[data-theme="tide3"] #minimap{ border-radius:var(--btn-r-sm); }
+[data-theme="tide3"] #deviceBody{ border-radius:var(--btn-r); }
+[data-theme="tide3"] #dzBox{ border-radius:var(--r-card); }
+[data-theme="tide3"] #tip{ border-radius:var(--btn-r); }
+[data-theme="tide3"] #drawer{ border-radius:0; }
+[data-theme="tide3"] #tableBox, [data-theme="tide3"] #specBox, [data-theme="tide3"] #forensicModal>div{ border-radius:var(--r-card) !important; }
+[data-theme="tide3"] #findingsStrip .finding-card{ border-radius:var(--r-card2) !important; }
+[data-theme="tide3"] details#deviceRep, [data-theme="tide3"] #toolbar, [data-theme="tide3"] #minimapWrap{ border-radius:var(--r-card2); }
+[data-theme="tide3"] #stack{ border-radius:var(--r-card); }
+[data-theme="tide3"] #header .ttl small{ border-radius:999px; background:var(--accent-soft); color:var(--accent-text); border:1px solid var(--accent-ring); }
+
+/* accent uses */
+[data-theme="tide3"] button.primary{ background:var(--accent-fill); color:var(--accent-ink); border:1px solid transparent; box-shadow:var(--accent-shadow); }
+[data-theme="tide3"] button.primary:hover{ background:var(--accent-fill); filter:brightness(1.08); }
+[data-theme="tide3"] button.on{ border-color:var(--accent-ring); color:var(--accent-text); background:var(--accent-soft); }
+[data-theme="tide3"] .chip:focus-visible, [data-theme="tide3"] button:focus-visible, [data-theme="tide3"] input:focus-visible, [data-theme="tide3"] summary:focus-visible, [data-theme="tide3"] .dg:focus-visible, [data-theme="tide3"] a:focus-visible{
+  outline:2px solid var(--accent); outline-offset:2px; }
+[data-theme="tide3"] #search:focus, [data-theme="tide3"] #tableSearch:focus{ border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft); }
+[data-theme="tide3"] .kpi:focus-within{ box-shadow:0 0 0 3px var(--accent-soft); }
+[data-theme="tide3"] a, [data-theme="tide3"] a:visited{ color:var(--accent-text); }
+[data-theme="tide3"] .dw .kv b, [data-theme="tide3"] #tip .k, [data-theme="tide3"] #deviceBody td:first-child, [data-theme="tide3"] #specText .secc, [data-theme="tide3"] td.evt{ color:var(--accent-text); }
+[data-theme="tide3"] #findingsStrip .finding-card span[style*="var(--accent)"]{ color:var(--accent-text) !important; }
+[data-theme="tide3"] #dzBox:hover, [data-theme="tide3"] #dzBox.drag{ border-color:var(--accent); }
+[data-theme="tide3"] #dzBox h1 span{ color:var(--accent-text); }
+[data-theme="tide3"] .kpi.acc .l::before{ background:var(--accent); }
+[data-theme="tide3"] input{ caret-color:var(--accent); }
+[data-theme="tide3"] ::selection{ background:var(--accent-soft); color:var(--text); }
+/* the selected event: the drawer that shows it carries an accent edge on its open side */
+[data-theme="tide3"] #drawer{ box-shadow:inset 2px 0 0 var(--accent),-12px 0 40px rgba(0,0,0,.5); border-left-color:var(--line2); }
