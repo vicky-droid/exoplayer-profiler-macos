@@ -357,3 +357,9 @@
 [data-theme="kiln"] .theme-pick button:first-child{ border-radius:var(--btn-r) 0 0 var(--btn-r); }
 [data-theme="kiln"] .theme-pick button:last-child{ border-radius:0 var(--btn-r) var(--btn-r) 0; }
 [data-theme="kiln"] .theme-pick button.on{ border-color:var(--accent-ring); color:var(--accent-text); background:var(--accent-soft); }
+
+/* hover and active states on the ABR / tracks / forensic controls: use the chosen accent, not the fixed blue */
+[data-theme="kiln"] .ql-btn-jump:hover{ border-color:var(--accent); background:var(--accent-soft); color:var(--accent-text); }
+[data-theme="kiln"] .ff-probe-btn:hover{ border-color:var(--accent); color:var(--accent-text); }
+[data-theme="kiln"] .ff-card.ff-active{ border-color:var(--accent); background:var(--accent-soft); }
+[data-theme="kiln"] .ff-active-badge{ background:var(--accent-fill); color:var(--accent-ink); }
