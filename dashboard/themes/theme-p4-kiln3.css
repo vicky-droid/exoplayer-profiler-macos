@@ -53,6 +53,7 @@
 }
 /* accent: orange, only when chosen */
 [data-theme="kiln"][data-accent="orange"]{
+  --info:var(--accent); --info-soft:var(--accent-soft); /* info cards and badges follow the chosen accent, not the fixed blue */
   --accent:#ff9450; --accent-text:#ffa76c; --accent-ring:rgba(255,148,80,.55); --accent-soft:rgba(255,148,80,.14);
   --accent-fill:linear-gradient(180deg,#ffa363,#f47e35); --accent-ink:#1d0e03;
   --accent-shadow:0 4px 14px -6px rgba(255,124,51,.7),inset 0 1px 0 rgba(255,255,255,.3);
