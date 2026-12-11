@@ -264,6 +264,7 @@
         const LIVE_STORAGE_KEY = "exo_live_raw_buffer";
         const SAVED_SESSIONS_KEY = "exo_saved_sessions";
         let liveBuffer = [];
+        let liveDirty = false;
         let liveWs = null;
         let serverFilesList = [];
         // Live sessions held by the bridge. Kept apart from uploaded file names (plan 1.20).
@@ -321,6 +322,7 @@
             liveEvents.innerHTML = '<div class="empty">Waiting for live events…<br/>Run <code>python3 bridge/bridge.py</code> and play video on device.</div>';
             liveCount = 0;
             liveBuffer = [];
+            liveDirty = false;
             activeAutoSessionId = null;
             pillCount.innerHTML = '<b>0</b> events';
             try {
@@ -446,7 +448,7 @@
         function liveEventsToSession(evts) {
             const sorted = [...evts].sort((a, b) => (a.ts || 0) - (b.ts || 0) || (a.rel || 0) - (b.rel || 0));
             const events = sorted.map(e => ({
-                timeMs: e.timeMs != null ? e.timeMs : Math.round((e.rel ?? 0) * 1000),
+                timeMs: e.timeMs != null ? e.timeMs : (e.tMs != null ? e.tMs : Math.round((e.rel ?? 0) * 1000)),
                 timestampMs: Math.round((e.ts ?? Date.now() / 1000) * 1000),
                 category: e.category || 'Live',
                 event: e.event || 'Log',
@@ -504,41 +506,54 @@
             return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
         }
 
+        // Stores a session payload in localStorage. Returns false when the browser refuses it
+        // (quota full), so the caller can keep the saved-session list in step with what is stored.
+        function writeSessionPayload(id, obj) {
+            try {
+                localStorage.setItem('exo_session_' + id, JSON.stringify(obj));
+                return true;
+            } catch (e) {
+                console.error('Failed to store session data:', e);
+                return false;
+            }
+        }
+
         function performAutoSave() {
             if (liveBuffer.length < 2) return;
-            const list = getSavedSessions();
             if (!activeAutoSessionId) {
                 const now = new Date();
                 const pad = n => String(n).padStart(2, '0');
                 activeAutoSessionId = `auto_${now.getFullYear()}${pad(now.getMonth()+1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
             }
-            const existingIdx = list.findIndex(s => s.id === activeAutoSessionId);
-            const sessionMeta = {
-                id: activeAutoSessionId,
-                timestamp: Date.now(),
-                eventCount: liveBuffer.length,
-                isAuto: true
-            };
-            if (existingIdx >= 0) {
-                list[existingIdx] = sessionMeta;
-            } else {
-                list.unshift(sessionMeta);
-            }
-            // Retain top 12 auto sessions in localStorage
-            const autos = list.filter(s => s.isAuto);
-            if (autos.length > 12) {
-                autos.slice(12).forEach(old => {
-                    const idx = list.indexOf(old);
-                    if (idx >= 0) list.splice(idx, 1);
-                    try { localStorage.removeItem('exo_session_' + old.id); } catch(e){}
-                });
-            }
-            saveSavedSessions(list, false);
             const sessionObj = liveEventsToSession(liveBuffer);
             sessionObj.session.id = activeAutoSessionId;
-            try {
-                localStorage.setItem('exo_session_' + activeAutoSessionId, JSON.stringify(sessionObj));
-            } catch(e) { console.error('Failed to auto-save session data:', e); }
+            // List the session only once its payload is stored, so the list never points at nothing.
+            if (writeSessionPayload(activeAutoSessionId, sessionObj)) {
+                const list = getSavedSessions();
+                const existingIdx = list.findIndex(s => s.id === activeAutoSessionId);
+                const sessionMeta = {
+                    id: activeAutoSessionId,
+                    timestamp: Date.now(),
+                    eventCount: liveBuffer.length,
+                    isAuto: true
+                };
+                if (existingIdx >= 0) {
+                    list[existingIdx] = sessionMeta;
+                } else {
+                    list.unshift(sessionMeta);
+                }
+                // Retain top 12 auto sessions in localStorage
+                const autos = list.filter(s => s.isAuto);
+                if (autos.length > 12) {
+                    autos.slice(12).forEach(old => {
+                        const idx = list.indexOf(old);
+                        if (idx >= 0) list.splice(idx, 1);
+                        try { localStorage.removeItem('exo_session_' + old.id); } catch(e){}
+                    });
+                }
+                saveSavedSessions(list, false);
+            }
+            liveDirty = false;
 
             // Persist to server disk via /save-session
             try {
@@ -558,7 +573,7 @@
         }
 
         function addLiveEvent(data) {
-            if (data.category === 'Session' && data.event === 'SessionStarted') {
+            if ((data.category || '').toUpperCase() === 'SESSION' && data.event === 'SessionStarted') {
                 clearTimeout(autoSaveTimer);
                 activeAutoSessionId = null;
                 liveBuffer = [];
@@ -567,6 +582,7 @@
                 pillCount.innerHTML = '<b>0</b> events';
             }
             liveBuffer.push(data);
+            liveDirty = true;
             if (liveBuffer.length > 3000) liveBuffer = liveBuffer.slice(-3000);
             scheduleBufferPersistence();
             if (window.autoSave) scheduleAutoSave();
@@ -653,7 +669,7 @@
         }
 
         window.addEventListener('beforeunload', () => {
-            if (window.autoSave && liveBuffer.length >= 2) {
+            if (liveDirty && window.autoSave && liveBuffer.length >= 2) {
                 performAutoSave();
             }
             if (liveBuffer.length) {
@@ -680,17 +696,19 @@
 
         function saveCurrentSession() {
             if (liveBuffer.length === 0) { alert('No live events to save.'); return; }
-            const list = getSavedSessions();
             const now = new Date();
             const pad = n => String(n).padStart(2, '0');
             const id = `session_${now.getFullYear()}${pad(now.getMonth()+1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
-            list.unshift({ id, timestamp: Date.now(), eventCount: liveBuffer.length, isAuto: false });
-            saveSavedSessions(list, false);
             const sessionObj = liveEventsToSession(liveBuffer);
             sessionObj.session.id = id;
-            try {
-                localStorage.setItem('exo_session_' + id, JSON.stringify(sessionObj));
-            } catch (e) { console.error('Failed to save session data:', e); }
+            // List the session only once its payload is stored, so the list never points at nothing.
+            const stored = writeSessionPayload(id, sessionObj);
+            if (stored) {
+                const list = getSavedSessions();
+                list.unshift({ id, timestamp: Date.now(), eventCount: liveBuffer.length, isAuto: false });
+                saveSavedSessions(list, false);
+            }
+            liveDirty = false;
 
             // Persist to server disk
             try {
@@ -707,13 +725,26 @@
             } catch(e) {}
 
             renderUnifiedSessions();
-            alert(`Saved session "${id}" with ${liveBuffer.length} events.`);
+            if (stored) {
+                alert(`Saved session "${id}" with ${liveBuffer.length} events.`);
+            } else {
+                alert(`Browser storage is full, so "${id}" is not in the local list. It was sent to the bridge; open it from the server session list.`);
+            }
         }
 
-        function openSavedSessionInProfiler(id) {
+        // Fallback when a session's payload is not in browser storage: the bridge keeps a copy at
+        // /uploads/<id>.json (same name rule as /save-session). Returns null if the bridge has none.
+        async function fetchServerSessionText(id) {
             try {
-                const raw = localStorage.getItem('exo_session_' + id);
-                if (!raw) { alert('Session data not found in local storage.'); return; }
+                const res = await fetch('/uploads/' + encodeURIComponent(id) + '.json');
+                return res.ok ? await res.text() : null;
+            } catch (e) { return null; }
+        }
+
+        async function openSavedSessionInProfiler(id) {
+            try {
+                const raw = localStorage.getItem('exo_session_' + id) || await fetchServerSessionText(id);
+                if (!raw) { alert('Session data not found in local storage or on the bridge.'); return; }
                 const parsed = JSON.parse(raw);
                 const sessionData = Array.isArray(parsed) ? liveEventsToSession(parsed) : parsed;
                 openProfilerWithData(JSON.stringify(sessionData), false);
@@ -966,14 +997,17 @@
             liveWs.onmessage = (event) => {
                 try {
                     const parsed = JSON.parse(event.data);
-                    console.log('[LIVE EVENT IN UI]', parsed.event, parsed);
-                    addLiveEvent(parsed);
+                    if (parsed && parsed.type === 'events' && Array.isArray(parsed.events)) {
+                        parsed.events.forEach(addLiveEvent);
+                    } else {
+                        addLiveEvent(parsed);
+                    }
                 }
                 catch (e) { console.error('bad WS frame', e); }
             };
             liveWs.onclose = () => {
                 setLiveStatus(false, 'retrying in 3s… (Run bridge.py in terminal)');
-                if (window.autoSave && liveBuffer.length >= 2) {
+                if (liveDirty && window.autoSave && liveBuffer.length >= 2) {
                     performAutoSave();
                 }
                 setTimeout(initLiveEvents, 3000);
