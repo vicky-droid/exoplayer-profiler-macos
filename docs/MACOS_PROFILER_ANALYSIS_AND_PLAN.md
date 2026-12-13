@@ -165,13 +165,14 @@ drag-and-drop `session.json`.
 | `bridge/chunks.py` | 107 | Chunk row extraction, filtering, CSV. |
 | `app.py` | 129 | pywebview desktop shell, single-instance lock, browser fallback. |
 
-### 2.5 Verification baseline (re-run 2026-12-07)
+### 2.5 Verification baseline (re-run 2026-12-07, refreshed 2026-12-13)
 
 | Suite | Result |
 |---|---|
-| `library-agent-a` `:profiler:testDebugUnitTest` | **94 pass**, 0 fail, 0 skipped |
-| `fl-android-sdk` `:fl-analytics:testDebugUnitTest` | **20 pass**, 0 fail, 0 skipped |
-| `v4-fixes` `python3 -m unittest discover -s tests` | **174 pass**, OK |
+| `library-agent-a` `:profiler:testDebugUnitTest` | **94 pass**, 0 fail, 0 skipped (2026-12-07) — **130 pass** on `feature/profiler-chunk-details` (2026-12-13) |
+| `fl-android-sdk` `:fl-analytics:testDebugUnitTest` | **20 pass**, 0 fail, 0 skipped (2026-12-07) |
+| `v4-fixes` `python3 -m unittest discover -s tests` | **174 pass**, OK (2026-12-07) — **191 pass**, OK (2026-12-13) |
+| `v4-fixes` `node tests/dashboard_manifest.test.js` | **38 checks pass** (2026-12-13) |
 
 ### 2.6 Library events the macOS tool captures but does not use
 
