@@ -30,3 +30,6 @@ htmlcov/
 
 # Editor backup copies
 *.bak*
+
+# Node dependencies for the dashboard capture scripts
+node_modules/

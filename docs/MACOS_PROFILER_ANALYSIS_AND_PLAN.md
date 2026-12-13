@@ -745,6 +745,47 @@ request at all.
 
 ---
 
+### 3.23 The media format of each chunk was never captured
+
+**Fact.** The session file records *that* a chunk was loaded, how long it took and how many
+bytes it carried — but never **what it contained**. There is no codec, no resolution, no
+frame rate and no bitrate on any chunk. The dashboard's Quality card can only show the
+rendition the player *selected* (`TRACKS/Changed`), and the Manifest card can only show
+what the manifest *declared*. Neither is the format the chunk was actually delivered in.
+
+**Evidence.** The engine built its chunk record from `MediaLoadData` only:
+
+```kotlin
+// PlaybackProfilerEngine.kt — before the fix
+val codec = mediaLoadData.trackFormat?.sampleMimeType
+val width = mediaLoadData.trackFormat?.width
+val height = mediaLoadData.trackFormat?.height
+val frameRate = mediaLoadData.trackFormat?.frameRate
+val bitrate = mediaLoadData.trackFormat?.bitrate
+```
+
+Media3 does not populate `MediaLoadData.trackFormat` for the sources that matter here.
+On a device run against the FL sample app's **Built In Content** tab (progressive MP4 with
+Google IMA CSAI HLS ads) every media load reported a **null** `trackFormat`, so all five
+fields were null on every chunk. A second, subtler problem: when a load *does* carry a
+format, that format can be a **rendition** format — it names the sample mime type but has
+no resolution, frame rate or bitrate, so it cannot describe the media on its own.
+
+A third problem compounded both: Media3 reports `C.TRACK_TYPE_UNKNOWN` as **-1** and
+`C.TRACK_TYPE_DEFAULT` as **0**, and the old code compared only against `UNKNOWN`, so a
+load with track type `0` was treated as a *known* track type and the chunk's track type
+was left as `UNKNOWN` instead of being derived from the mime type.
+
+**Consequence.** An ad-versus-content format mismatch — the 640x360@30 ad in a
+1920x1080@60 stream — was invisible. It is exactly the kind of finding an operator
+wants when a picture-quality complaint is about the ad and not the content, and no
+amount of reading the manifest or the track selection would have revealed it, because
+neither is what the decoder was handed.
+
+**Status: fixed (2026-12-13), library `93e4959`.** See F14.
+
+---
+
 ## 4. The plan
 
 ### 4.0 Conventions
@@ -1093,7 +1134,8 @@ the data, not the ambition.
    gets an option to go looking for these issues deliberately.
 
 F11–F13 (the ad work and the redaction/clustering work) are independent of this chain
-and can run in parallel with it.
+and can run in parallel with it. **F14** (the per-chunk media format facts) is
+independent of the chain as well, and is implemented.
 
 **Status (2026-12-08).** Part 1 is implemented in the dashboard: live-vs-VOD is read
 from the captured manifest refresh (`sessionLiveness()`), preferring a content refresh
@@ -1202,9 +1244,22 @@ labelling and cadence flagging for each.
 dashboard (`manifestFacts()`, `sessionLiveness()`, `renderManifestPopover()`, dashboard
 commit `0720be7`): it lists every manifest refresh — kind, type, liveness, period count,
 DVR window, declared update cadence and depth, observed refresh interval — and every
-manifest the session requested. There is **no Fetch button yet**: Part 2 (the bridge
-endpoint) and Part 3 (the DASH/HLS rule sets) are not implemented, so the bridge still
-makes no outbound request other than the VMAP/VAST ad check.
+manifest the session requested.
+
+**Status (2026-12-13).** Parts 2 and 3 (the DVR band labelled against the declared
+depth, and the refresh-cadence flags) are **not implemented**, and they cannot be
+finished against the content available here: the DVR window, `minimumUpdatePeriod` and
+`timeShiftBufferDepth` are **live-only** attributes, and the only content that plays in
+this environment is a VOD, which declares none of them. The Manifest card also gained the
+per-chunk **media format** table and the ad-versus-content format flag (F14).
+
+**D11 was found and fixed here (2026-12-13).** The card was classifying a **VOD** session
+as **live**, because it took `isLive` from a content refresh that carried no
+`manifestType` — a refresh that fired before the manifest was parsed and therefore
+described the placeholder window. That is the §3.21 case the plan says must not be
+classified as live. An unparsed refresh is no longer authoritative: the session-id
+heuristics decide and the badge reads **VOD · inferred** for session
+`d969cb7d-f019-473e-81ae-800628b5489b`, which is what the session actually is.
 
 #### F9 — Manifest card, and a bridge that fetches only on request
 
@@ -1284,6 +1339,30 @@ the VOD-single-card and live-list shapes, and that the Fetch button is the only
 trigger.
 
 **Effort.** S/M (card) + M (bridge endpoint and rule sets).
+
+---
+
+**Status (2026-12-13).** Part 1 is implemented and the bridge endpoint is in place.
+
+- The Manifest card lists every manifest the session requested, each with its own
+  **Fetch & validate** button on the **left** of the row, and the fetch is on request
+  only — the bridge makes **no** outbound request other than the VMAP/VAST ad check
+  until a button is pressed.
+- The endpoint is `POST /api/manifest-check` (`{sessionId, manifestIndex}`). It reuses
+  the **SSRF guard from `bridge/adcheck.py`** — the same resolution, the same
+  private-address refusal, the same scheme allow-list — and it never fetches an HLS or
+  DASH manifest proactively.
+- Ad/content labelling of the manifest rows is by **URL pattern**
+  (`dclk_video_ads|googlevideo.com|redirector.gvt1.com` → AD; `.mpd` → CONTENT), with
+  the **Refresh timeline** as the fallback when the pattern does not match.
+- A fetch failure shows `FETCH FAILED · HTTP <status>: <reason>`.
+- **Part 3 (the DASH/HLS rule sets) is not implemented.** The rule sets are not yet
+  ported from the `dash-inspector` / `hls-inspector` skills.
+- **Known limit:** a Google IMA signed redirect URL
+  (`redirector.gvt1.com/.../dclk_video_ads/...`) **always** fetches as HTTP 403,
+  because the signed URL expires once the ad has played. The content manifest
+  (`tears.mpd`) fetches fine, HTTP 200. An ad manifest can therefore be *listed* but not
+  *validated* after the fact.
 
 ---
 
@@ -1425,6 +1504,98 @@ X", with a jump into any member.
 
 ---
 
+#### F14 — Per-chunk media format facts, and the ad-versus-content format mismatch
+
+**What.**
+Every chunk carries the media facts of the format it was actually delivered in: the
+**codec**, the **resolution**, the **frame rate** and the **bitrate**. The dashboard
+groups the chunks into one row per format and, when an ad and the content are delivered
+in different formats, says so.
+
+*Part 1 — capture (M).* The library resolves each chunk's facts from the format in use,
+not from the load event, because Media3 leaves `MediaLoadData.trackFormat` null for
+progressive media, HLS segments and ad media (§3.23).
+
+- The **selected track format** (`onTracksChanged`) and the **decoder input format**
+  (`onVideoInputFormatChanged` / `onAudioInputFormatChanged`) are remembered per track
+  type — and per **content kind**, so an ad chunk is described with the ad's format and
+  a content chunk with the content's. This per-kind split is what makes a mismatch
+  visible at all.
+- A chunk's facts are resolved when the load starts **and again when it completes**: a
+  chunk can be requested before the player has reported the format it is playing, so a
+  load-start snapshot alone leaves early chunks blank.
+- The load's own format wins when it *describes* the media (it has a resolution, a frame
+  rate or a bitrate). A rendition format — one that only names the sample mime type —
+  is used as a last resort, so the codec is still reported.
+- The track type distinguishes `TRACK_TYPE_UNKNOWN` (-1) from `TRACK_TYPE_DEFAULT` (0);
+  neither names a track, so both fall back to the sample mime type and then to the codec
+  string, which is how a muxed rendition (`mp4a.40.2,avc1.4d401f`) is recognised as
+  video.
+
+*Part 2 — the view (S).* The Manifest card's detail view gains a **Media format** table:
+one row per format the session delivered, showing the content kind, the track, the
+codec, the resolution, the frame rate, the bitrate (as a range, because adaptive
+streaming changes it from chunk to chunk) and the number of chunks in that format. Under
+the table, the **ad-versus-content mismatch** flag: the dominant format of each kind is
+compared and every difference is named — resolution, frame rate, codec.
+
+*Part 3 — the kind attribution (S).* The mismatch is only as good as the kind
+attribution. The content kind comes from the engine's own content-kind state, which is
+imperfect around ad boundaries (§3.8): a chunk can be labelled `AD` while it carries the
+content's format. The flag therefore compares the **dominant** format of each kind and
+states the comparison it made, rather than claiming a mismatch from a single chunk.
+
+**Where.**
+`library-agent-a/profiler/src/main/java/com/exoplayerprofiler/internal/ChunkFormatResolver.kt`
+— the pure resolver (unit-testable, no ExoPlayer state).
+`library-agent-a/profiler/src/main/java/com/exoplayerprofiler/internal/PlaybackProfilerEngine.kt`
+— the remember calls and the fact resolution.
+`library-agent-a/profiler/src/main/java/com/exoplayerprofiler/internal/json/EventJsonWriter.kt`
+— the five fields on `ChunkLoadedV3`.
+`v4-fixes/dashboard/exoplayer_profiler_v4.html` — `mediaFormatFacts()`, `formatMismatch()`,
+the v3 CHUNK normaliser, and the table in `renderManifestPopover()`.
+
+**Acceptance.**
+- A chunk from a progressive, an HLS and an ad source each carry a codec, and carry a
+  resolution, frame rate and bitrate whenever the format is known.
+- An ad chunk and a content chunk are described with their **own** format, so the two
+  are not conflated.
+- The dashboard shows one row per format with the codec, resolution, frame rate, bitrate
+  and chunk count.
+- When the ad and the content are delivered in different formats, the card names the
+  differences; when they are the same, it says so and does not claim a mismatch.
+
+**Tests.** Library: `ChunkFormatResolverTest` — 19 cases covering the load format
+winning, the rendition format falling back, the null load format, the unknown and
+default track types, the mime-type and codec-string track-type fallbacks, the per-kind
+split, the kind fallback, the NO_VALUE sentinels, the average-bitrate fallback and the
+reset. Dashboard: `tests/dashboard_manifest.test.js` — 11 cases covering the grouping,
+the bitrate range, the mismatch detection and its naming, the rendered table, and the
+"no facts, no table, no claim" case.
+
+**Effort.** M (library) + S (dashboard).
+
+**Status (2026-12-13).** Implemented and verified end to end.
+
+- Library `93e4959` on `feature/profiler-chunk-details`: **130** unit tests pass
+  (`:profiler:testDebugUnitTest --offline`; 111 before this work).
+- Device, FL sample app, **Built In Content** → "5 ads ima csai - VOD" (progressive MP4
+  content with Google IMA CSAI HLS ads), emulator-5554: session
+  `9c5d7344-2019-4637-a8fb-52f4b5444965` uploaded by the library's `HttpUploadSink` with
+  **334** events, of which **40** are `CHUNK/Loaded` and **35** carry format facts.
+  Examples: ad `video/avc` 1280x720 @30 fps 526 kbps; content `video/avc` 854x480
+  @29.97 fps 1.59 Mbps.
+- Dashboard: the Media format table renders 13 rows for that session, and the mismatch
+  flag reads *"The ad is delivered in a different format than the content: resolution
+  854x480 → 1280x720; frame rate 29.97003 → 30 fps."* Screenshots in
+  `~/Downloads/profiler_chunk_details_2026-12-13/`.
+- Known limits: the content-kind attribution around ad boundaries is still imperfect
+  (§3.8), so an individual row can carry the wrong kind; the comparison is made on the
+  dominant format of each kind to blunt this. The live/DVR stream remains unproven —
+  the only available content is a VOD.
+
+---
+
 ### 4.6 Defects to fix regardless of feature priority
 
 These are not features. They are wrong behaviour found during the analysis and should be
@@ -1443,6 +1614,7 @@ silent data loss with a known-good commit already written.
 | **D7** | **The FL SDK's AFC-skip reporting path is committed without a test.** `PlaybackProfilerAnalyticsReporter.kt:195`–`:210` handles `AD_SKIPPED_AFC_POLICY`; no test in `fl-android-analytics/src/test/` covers it. | `fl-android-sdk` | Add a unit test for the reporter's AFC branch before this is relied on. **Local commit only — no push without explicit approval.** |
 | **D9** | **FIXED 2026-12-08 — `library-agent-a` `f29e1fd`.** The manifest refresh recorded the wrong liveness and was emitted before the manifest was parsed. `isLive` was computed from the window that is current when the refresh fires (`PlaybackProfilerEngine.kt:233`), which during an IMA session is the ad placeholder — so a VOD session reported live. The refresh fired before `currentManifest` was available, so `manifestType`, `minimumUpdatePeriodMs` and `timeShiftBufferDepthMs` were null. And the one-VOD-refresh-per-session guard was global, so an ad refresh consumed the content's slot and the content's own refresh was never emitted. Measured on sessions `fdea5f87-…` (run 1) and `152ff34d-…` (run 2), 2026-12-08: 19 manifest loads, 2 refreshes, the content one wrong (§3.21). **The fix:** liveness comes from a content window (an ad placeholder window is skipped), the guard is per content kind (`ManifestRefreshPolicy`), and a refresh emitted before the manifest was parsed no longer consumes the slot, so the parsed refresh that follows carries the manifest's facts. 7 new unit tests; 111 pass. **Verified on a device on 2026-12-09** (session `ea0a99b5-e04d-4a69-bf4d-e4c70786f1a9`): the content refresh exists with `manifestType: DASH` and `isLive: false`. | `library-agent-a` | Fixed and verified. The DVR window, `minimumUpdatePeriod` and `timeShiftBufferDepth` remain unproven because the only available content is a VOD: those are live-only attributes, so they need a live stream to confirm. |
 | **D10** | **The library had no raw sink, so the VMAP/VAST check was unreachable for every uploaded session.** `FileSink` always serialised with `includeRaw = false` and the engine created only the redacted sink, so no session JSON carried `uriRaw`; the bridge refuses to fetch a redacted tag. The 2026-12-05 run worked only through the now-deleted live-ingest path (§3.22). | `library-agent-a` | **Fixed 2026-12-08** in `7ce2d8c`: a real raw sink, gated on a debuggable build with `captureRawLocal` on and a loopback `uploadUrl`; the redacted file still owns the journal. Library tests 104 pass. |
+| **D11** | **The dashboard classified a VOD session as live because it trusted an unparsed content refresh.** `sessionLiveness()` took `isLive` from the content refresh even when that refresh carried no `manifestType` — i.e. when it fired before the manifest was parsed and therefore described the **placeholder window**, not the stream. This is exactly the §3.21 case the plan says must **not** be classified as live, and F8's own acceptance criterion says the live state must then be **inferred** from the session-id heuristics. Measured on 2026-12-13: session `d969cb7d-f019-473e-81ae-800628b5489b` (FL sample app, Built In Content → "5 ads ima csai - VOD", a DASH VOD) was shown as **live**, because its only content refresh (tMs 49) carries `isLive: true` and no manifest type. | `v4-fixes` | **Fixed 2026-12-13.** An unparsed content refresh is no longer authoritative: the session-id heuristics decide, the result is marked `inferred`, and the popover still explains that the refresh fired before the manifest was parsed. Two new dashboard checks (38 pass). |
 
 ---
 

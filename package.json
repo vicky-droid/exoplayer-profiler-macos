@@ -1,0 +1,21 @@
+{
+  "name": "v4-fixes",
+  "version": "1.0.0",
+  "description": "This project provides a local HTTP + WebSocket server (bridge) that receives profiler events from Android apps, saves them as JSON sessions, and serves a dashboard for analysis. The dashboard can open uploaded sessions in the ExoPlayer Profiler v4 visualization.",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs",
+    "test": "tests"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "puppeteer": "^26.1.0",
+    "ws": "^8.23.2"
+  }
+}
