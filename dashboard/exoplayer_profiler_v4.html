@@ -273,7 +273,7 @@ button.danger{color:#f08091}
   position:fixed;z-index:120;
   background:#11141a;border:1px solid #2d3340;border-radius:12px;
   box-shadow:0 18px 48px rgba(0,0,0,.75),0 0 0 1px rgba(255,255,255,.04);
-  max-width:520px;min-width:340px;max-height:480px;
+  max-width:760px;min-width:340px;max-height:480px;
   overflow:hidden;display:none;flex-direction:column;
   color:var(--text);font-size:0.75rem;
   animation:kpiPopFadeIn .15s ease-out;pointer-events:auto;
@@ -334,6 +334,21 @@ button.danger{color:#f08091}
 .manifest-table td.status.warn{color:#ffa198;}
 .manifest-table td.status.amber{color:#e3b341;}
 .manifest-table tr:last-child td{border-bottom:none;}
+/* The media-format table has six columns, so it sets its own widths. With a fixed table
+   layout the widths come from the header row, so they are declared on the th cells. */
+.manifest-table.format-table{table-layout:fixed;}
+.manifest-table.format-table th{font-size:.58rem;}
+.manifest-table.format-table th:nth-child(1){width:18%;}
+.manifest-table.format-table th:nth-child(2){width:20%;}
+.manifest-table.format-table th:nth-child(3){width:14%;}
+.manifest-table.format-table th:nth-child(4){width:10%;}
+.manifest-table.format-table th:nth-child(5){width:26%;}
+.manifest-table.format-table th:nth-child(6){width:12%;}
+/* A muxed codec string is long, so it wraps instead of being cut off. */
+.manifest-table.format-table td.declared{white-space:normal;word-break:break-all;line-height:1.25;}
+/* The media-format rows are table rows, so they must not use the flex layout the
+   manifest-detail rows use. */
+.manifest-table.format-table tbody tr.format-row{display:table-row;gap:0;font-size:.7rem;}
 
 /* Manifest row: stacks vertically — button left, URL on its own line, table below. */
 .manifest-row{display:flex;flex-direction:column;gap:6px;margin:8px 0;padding:8px 10px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.06);border-radius:6px;}
@@ -1297,6 +1312,7 @@ function v3Translate(rawEvents){
       out.push({...base, category:'Network', cat:'Network', event:'LoadCompleted', details:{
         dataType:V3_DATATYPE[d.dataType]||'other',
         trackType:d.trackType==='VIDEO'?2:d.trackType==='AUDIO'?1:d.trackType==='TEXT'?3:-1,
+        trackTypeName:d.trackType||'UNKNOWN',
         uri:d.uriRedacted, uriHash:d.uriHash,
         bytesLoaded:Number(d.bytesLoaded)>0?Number(d.bytesLoaded):0,
         loadDurationMs:Number(d.loadDurationMs)>0?Number(d.loadDurationMs):0,
@@ -1304,7 +1320,14 @@ function v3Translate(rawEvents){
         mediaStartTimeMs:d.mediaStartMs, mediaEndTimeMs:d.mediaEndMs,
         outcome:d.outcome||'COMPLETED',
         error:d.errorMessage||d.error||null,
-        throughputKbps:Number(d.throughputKbps)||0
+        throughputKbps:Number(d.throughputKbps)||0,
+        /* The per-chunk media facts the library captures: codec, resolution, frame rate
+           and bitrate of the format the chunk belongs to. */
+        codec:d.codec==null?null:String(d.codec),
+        width:d.width==null?null:Number(d.width),
+        height:d.height==null?null:Number(d.height),
+        frameRate:d.frameRate==null?null:Number(d.frameRate),
+        bitrate:d.bitrate==null?null:Number(d.bitrate)
       }});
       continue;
     }
@@ -1580,6 +1603,16 @@ function fmtMs(ms){if(ms==null)return '—';if(ms<1000)return ms.toFixed(0)+' ms
 function fmtDur(ms){if(ms==null)return '—';if(ms<1)return '0 ms';if(ms<1000)return ms.toFixed(0)+' ms';return (ms/1000).toFixed(2)+' s'}
 function fmtBytes(b){if(b==null)return '—';if(b<1024)return b+' B';if(b<1048576)return (b/1024).toFixed(1)+' KB';if(b<1073741824)return (b/1048576).toFixed(1)+' MB';return (b/1073741824).toFixed(2)+' GB'}
 function fmtKbps(k){if(k==null||isNaN(k))return '—';if(k>=1000)return (k/1000).toFixed(2)+' Mbps';return Math.round(k)+' kbps'}
+/* A bitrate range in one compact form: "526–588 kbps" or "1.50–1.60 Mbps".
+   The bitrate is in bits per second. */
+function fmtBitrateRange(min,max){
+  if(min==null&&max==null)return '—';
+  if(min==null||max==null)return fmtKbps((min==null?max:min)/1000);
+  if(min===max)return fmtKbps(min/1000);
+  const mbps=max>=1000000;
+  const num=(v)=>mbps?(v/1000000).toFixed(2):String(Math.round(v/1000));
+  return num(min)+'–'+num(max)+' '+(mbps?'Mbps':'kbps');
+}
 function fmtKbpsInt(k){if(k==null||isNaN(k))return '—';if(k>=1000)return (k/1000).toFixed(1)+'M';return Math.round(k)+'k'}
 function shortUri(u){if(!u)return '—';const p=u.split('/');return p.slice(-2).join('/')||u}
 const TRACK={1:'AUDIO',2:'VIDEO',3:'TEXT',4:'METADATA',0:'DEFAULT','-1':'N/A'};
@@ -1861,20 +1894,79 @@ function manifestFacts(evsIn,loadsIn){
   return {refreshes,manifests};
 }
 
+/* The per-chunk media facts the library captures: codec, resolution, frame rate and bitrate.
+   Chunks are grouped by content kind, track type and rendition, so one row is one format.
+   The bitrate is shown as a range because adaptive streaming changes it from chunk to chunk. */
+function mediaFormatFacts(evsIn){
+  const rows=new Map();
+  for(const e of (evsIn||S.events||[])){
+    const d=e.details||{};
+    const codec=d.codec==null?null:String(d.codec);
+    const width=d.width==null?null:Number(d.width);
+    const height=d.height==null?null:Number(d.height);
+    const frameRate=d.frameRate==null?null:Number(d.frameRate);
+    const bitrate=d.bitrate==null?null:Number(d.bitrate);
+    if(codec==null&&width==null&&height==null&&frameRate==null&&bitrate==null)continue;
+    const kind=String(e.contentKind||e.kind||'UNKNOWN').toUpperCase();
+    const track=String(d.trackTypeName||'').toUpperCase()
+      ||({1:'AUDIO',2:'VIDEO',3:'TEXT'}[Number(d.trackType)]||'UNKNOWN');
+    const key=[kind,track,codec,width,height,frameRate].join('|');
+    if(!rows.has(key)){
+      rows.set(key,{kind,track,codec,width,height,frameRate,
+        bitrateMin:bitrate,bitrateMax:bitrate,chunks:0,first:e.rel,last:e.rel});
+    }
+    const r=rows.get(key);
+    r.chunks++;
+    r.first=Math.min(r.first,e.rel); r.last=Math.max(r.last,e.rel);
+    if(bitrate!=null){
+      r.bitrateMin=r.bitrateMin==null?bitrate:Math.min(r.bitrateMin,bitrate);
+      r.bitrateMax=r.bitrateMax==null?bitrate:Math.max(r.bitrateMax,bitrate);
+    }
+  }
+  return [...rows.values()].sort((a,b)=>a.first-b.first);
+}
+
+/* The ad's format versus the content's format. The dominant format of each kind is
+   compared, and every difference is named. */
+function formatMismatch(factsIn){
+  const rows=(factsIn||mediaFormatFacts()).filter(r=>r.width||r.height);
+  if(!rows.length)return null;
+  const dominant=(kind)=>{
+    const of=rows.filter(r=>r.kind===kind);
+    if(!of.length)return null;
+    return of.slice().sort((a,b)=>b.chunks-a.chunks)[0];
+  };
+  const ad=dominant('AD');
+  const content=dominant('CONTENT');
+  if(!ad||!content)return null;
+  const diffs=[];
+  const res=(r)=>r.width&&r.height?`${r.width}x${r.height}`:null;
+  if(res(ad)&&res(content)&&res(ad)!==res(content))diffs.push(`resolution ${res(content)} → ${res(ad)}`);
+  if(ad.frameRate!=null&&content.frameRate!=null&&ad.frameRate!==content.frameRate)
+    diffs.push(`frame rate ${content.frameRate} → ${ad.frameRate} fps`);
+  if(ad.codec&&content.codec&&ad.codec!==content.codec)diffs.push(`codec ${content.codec} → ${ad.codec}`);
+  return {ad,content,diffs,mismatch:diffs.length>0};
+}
+
 /* Live vs VOD, from the captured manifest. A content refresh that carries a
    parsed manifest is authoritative; a content refresh without one was emitted
    before the manifest was parsed, so it is marked unparsed; with no content
-   refresh at all the session-id heuristics are used and the answer is inferred. */
-function sessionLiveness(factsIn,evsIn,rawIn){
+   refresh at all the session-id heuristics are used and the answer is inferred. */function sessionLiveness(factsIn,evsIn,rawIn){
   const f=factsIn||manifestFacts(evsIn);
   const content=f.refreshes.filter(r=>r.kind==='CONTENT');
   const parsed=content.find(r=>r.manifestType);
-  if(parsed)return {live:parsed.isLive,source:'captured',label:parsed.isLive?'live':'VOD',note:'from the content manifest refresh'};
-  if(content.length)return {live:content[0].isLive,source:'unparsed',label:content[0].isLive?'live':'VOD',note:'the content refresh fired before the manifest was parsed'};
+  if(parsed)return {live:parsed.isLive,source:'captured',label:parsed.isLive?'live':'VOD',note:'from the content manifest refresh',unparsed:false};
   const rawSession=(rawIn||S.raw||{}).session||{};
   const id=(rawSession.id||'');
   const heur=id.startsWith('live-')||rawSession.packageName==='live-adb';
-  return {live:heur,source:'inferred',label:heur?'live':'VOD',note:'no content manifest refresh — inferred from the session id'};
+  if(content.length){
+    /* An unparsed refresh describes the placeholder window that was current when it
+       fired, not the stream, so its isLive is not authoritative. The session-id
+       heuristics decide and the state is inferred, not captured. */
+    return {live:heur,source:'inferred',label:heur?'live':'VOD',
+      note:'the content refresh fired before the manifest was parsed — inferred from the session id',unparsed:true};
+  }
+  return {live:heur,source:'inferred',label:heur?'live':'VOD',note:'no content manifest refresh — inferred from the session id',unparsed:false};
 }
 
 /* Fetch & validate one manifest (F9). The bridge fetches only a manifest URL this session recorded,
@@ -2030,12 +2122,44 @@ function renderManifestPopover(){
   const unparsed=f.refreshes.some(r=>r.kind==='CONTENT'&&!r.manifestType);
   const warn=unparsed?`<div class="row warn">⚠ The content refresh was emitted before the manifest was parsed, so its type, DVR window and update cadence were not captured. The library fix is D9 in the macOS profiler plan.</div>`:'';
 
+  /* The per-chunk media facts: one row per format the session delivered. */
+  const formats=mediaFormatFacts();
+  const fmtRows=formats.map(r=>{
+    const kindColor=r.kind==='AD'?'#e3b341':'#7ee787';
+    const res=(r.width&&r.height)?`${r.width}x${r.height}`:'—';
+    const fps=(r.frameRate!=null)?`${Math.round(r.frameRate*100)/100} fps`:'—';
+    let br='—';
+    if(r.bitrateMin!=null){
+      br=fmtBitrateRange(r.bitrateMin,r.bitrateMax);
+    }
+    return `<tr class="format-row">
+      <td class="field"><span class="st" style="color:${kindColor}">${esc(r.kind.toLowerCase())}</span> ${esc(r.track.toLowerCase())}</td>
+      <td class="declared">${esc(r.codec||'—')}</td>
+      <td class="captured">${esc(res)}</td>
+      <td class="status">${esc(fps)}</td>
+      <td class="status">${esc(br)}</td>
+      <td class="status">${r.chunks}</td>
+    </tr>`;
+  }).join('');
+  const fmtTable=fmtRows?`<div class="kpi-pop-subhead">Media format (${formats.length})</div>
+    <table class="manifest-table format-table">
+      <thead><tr><th>Kind / track</th><th>Codec</th><th>Resolution</th><th>FPS</th><th>Bitrate</th><th>Chunks</th></tr></thead>
+      <tbody>${fmtRows}</tbody>
+    </table>`:'';
+
+  const mm=formatMismatch(formats);
+  const mmNote=mm?(mm.mismatch
+    ? `<div class="row warn">⚠ The ad is delivered in a different format than the content: ${esc(mm.diffs.join('; '))}.</div>`
+    : `<div class="row">The ad and the content are delivered in the same format (${esc(mm.content.codec||'—')}, ${esc(mm.content.width+'x'+mm.content.height)}).</div>`):'';
+
   return `${head}
     <div class="kpi-pop-body">
       <div class="kpi-pop-subhead">Session</div>
       <div class="kpi-pop-row">${liveBadge}<span>${esc(live.label)}</span><span>${esc(live.note)}</span></div>
       ${f.refreshes.length?`<div class="kpi-pop-subhead">Manifest refreshes (${f.refreshes.length})</div>${refreshRows}`:''}
       ${f.manifests.length?`<div class="kpi-pop-subhead">Manifests requested (${f.manifests.length})</div>${manifestRows}`:''}
+      ${fmtTable}
+      ${mmNote}
       ${warn}
     </div>`;
 }
@@ -3822,6 +3946,10 @@ function computeKpis(ctx){
     if(mFacts.manifests.length)mParts.push(mFacts.manifests.length+' manifest'+(mFacts.manifests.length===1?'':'s'));
     if(mFacts.refreshes.length)mParts.push(mFacts.refreshes.length+' refresh'+(mFacts.refreshes.length===1?'':'es'));
     const mNoDvr=contentRefresh&&contentRefresh.winStart==null;
+    const mFormats=mediaFormatFacts(evs);
+    const mMm=formatMismatch(mFormats);
+    if(mFormats.length)mParts.push(mFormats.length+' format'+(mFormats.length===1?'':'s'));
+    if(mMm&&mMm.mismatch)mParts.push('ad format differs');
     out.push({
       v: mLive.label,
       l: 'Manifest',
@@ -5064,14 +5192,65 @@ function renderFindingsStrip() {
     const bgCol = f.severity === 'CRITICAL' ? 'rgba(248,81,73,0.12)' : (f.severity === 'WARNING' ? 'rgba(210,153,34,0.12)' : 'rgba(88,166,255,0.08)');
     const badgeBg = f.severity === 'CRITICAL' ? '#da3633' : (f.severity === 'WARNING' ? '#d29922' : '#1f6feb');
 
+    // Stall-specific detail rows
+    let stallDetailsHtml = '';
+    if (f.type === 'stall' && f.stall) {
+      const st = f.stall;
+      const cause = st.cause || {};
+      const dur = st.dur || (st.end - st.start);
+      const bufAtStart = st.bufAtStart || 0;
+      
+      // Cause badge with confidence color
+      const confColor = cause.confidence === 'HIGH' ? '#3fb950' : (cause.confidence === 'MEDIUM' ? '#d29922' : '#8b949e');
+      const confBg = cause.confidence === 'HIGH' ? 'rgba(63,185,80,0.15)' : (cause.confidence === 'MEDIUM' ? 'rgba(210,153,34,0.15)' : 'rgba(139,148,158,0.15)');
+      
+      // Evidence summary
+      let evidenceHtml = '';
+      if (cause.evidence && cause.evidence.length > 0) {
+        const ev = cause.evidence[0];
+        if (ev.error) {
+          evidenceHtml = `<div style="font-size:0.62rem;color:#ffa198;margin-top:4px;font-family:monospace">✕ ${escapeHtml(ev.error)} @ ${fmtDur(ev.start)} · ${fmtBytes(ev.bytes || 0)}</div>`;
+        } else if (ev.kbps) {
+          // Compute rendition bitrate at stall start for this track type
+          let rendKbps = 0;
+          if (S.quality && S.quality[ev.trackType]) {
+            for (const q of S.quality[ev.trackType]) {
+              if (q.t <= (f.stall?.start || 0)) rendKbps = q.kbps;
+            }
+          }
+          evidenceHtml = `<div style="font-size:0.62rem;color:#e3b341;margin-top:4px;font-family:monospace">🐢 ${tlMbps(ev.kbps)} vs rendition ${tlMbps(rendKbps)} · chunk #${ev.chunkId ?? '?'}</div>`;
+        }
+      }
+
+      stallDetailsHtml = `
+        <div style="margin-top:6px;padding-top:6px;border-top:1px solid rgba(255,255,255,0.06);font-size:0.65rem;line-height:1.8;color:var(--muted)">
+          <div style="display:flex;gap:12px;flex-wrap:wrap">
+            <span><b style="color:var(--text)">Start:</b> ${fmtDur(st.start)}</span>
+            <span><b style="color:var(--text)">End:</b> ${fmtDur(st.end)}</span>
+            <span><b style="color:#f85149">Dur:</b> ${fmtDur(dur)}</span>
+          </div>
+          <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:2px">
+            <span><b style="color:var(--text)">Buffer at start:</b> ${fmtDur(bufAtStart)} ${bufAtStart < 1000 ? '<span style="color:#f85149">(depleted)</span>' : ''}</span>
+            <span><b style="color:var(--text)">Cause:</b> ${escapeHtml(cause.label || 'Unknown')}</span>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;margin-top:2px">
+            <span style="background:${confBg};color:${confColor};font-size:0.58rem;font-weight:700;padding:1px 6px;border-radius:3px;text-transform:uppercase">${cause.confidence || 'LOW'} confidence</span>
+            <span style="color:var(--faint)">${escapeHtml(cause.type || '')}</span>
+          </div>
+          ${evidenceHtml}
+        </div>
+      `;
+    }
+
     html += `
-      <div class="finding-card" style="flex:0 0 340px;background:${bgCol};border:1px solid ${borderCol};border-radius:10px;padding:10px 12px;font-size:0.75rem;display:flex;flex-direction:column;justify-content:space-between;cursor:pointer;" onclick="onFindingClick('${f.id}')">
+      <div class="finding-card" style="flex:0 0 380px;background:${bgCol};border:1px solid ${borderCol};border-radius:10px;padding:10px 12px;font-size:0.75rem;display:flex;flex-direction:column;justify-content:space-between;cursor:pointer;" onclick="onFindingClick('${f.id}')">
         <div>
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
             <span style="font-weight:700;display:flex;align-items:center;gap:6px;color:#fff">${f.icon} ${escapeHtml(f.title)}</span>
             <span style="background:${badgeBg};color:#fff;font-size:0.6rem;font-weight:800;padding:2px 6px;border-radius:4px">${f.severity}</span>
           </div>
           <div style="color:var(--text);font-size:0.72rem;line-height:1.4;margin-bottom:6px">${escapeHtml(f.desc)}</div>
+          ${stallDetailsHtml}
         </div>
         <div style="display:flex;align-items:center;justify-content:space-between;border-top:1px solid rgba(255,255,255,0.08);padding-top:6px;margin-top:4px">
           <span style="color:var(--muted);font-size:0.68rem">${f.action ? '💡 ' + escapeHtml(f.action.length > 46 ? f.action.slice(0, 46) + '…' : f.action) : ''}</span>
@@ -5167,7 +5346,9 @@ function showKpiPop(targetEl, html){
   kpiPopEl.innerHTML = html;
   kpiPopEl.style.display = 'flex';
   const r = targetEl.getBoundingClientRect();
-  const popW = Math.min(520, Math.max(340, window.innerWidth - 32));
+  /* The media-format table has six columns, so a popover that carries one is wider. */
+  const wide = kpiPopEl.querySelector('.format-table') ? 760 : 520;
+  const popW = Math.min(wide, Math.max(340, window.innerWidth - 32));
   kpiPopEl.style.width = popW + 'px';
 
   let left = r.left;

@@ -1219,9 +1219,9 @@ class UploadHandler(BaseHTTPRequestHandler):
 class ExoBridge:
     def __init__(self, tag, port, host=None, allow_lan=None):
         if isinstance(tag, (list, tuple)):
-            self.tags = list(tag) or list(DEFAULT_TAGS)
+            self.tags = [str(t).strip() for t in tag if str(t).strip()] or list(DEFAULT_TAGS)
         else:
-            self.tags = parse_tags_arg(tag) if "," in str(tag) else [str(tag)]
+            self.tags = parse_tags_arg(str(tag) if tag is not None else "")
         self.tag = self.tags[0]
         self.port = port
         if allow_lan is None:
@@ -1505,13 +1505,14 @@ class ExoBridge:
         adb = _find_adb()
         if adb:
             import subprocess
-            for d_id in online_devs:
-                try:
-                    res = subprocess.run([adb, "-s", d_id, "shell", "pidof", "com.firstlight.vstb7.mobile"], capture_output=True, text=True, timeout=1.5)
-                    if res.stdout.strip():
-                        return d_id
-                except Exception:
-                    pass
+            for pkg in ("com.sonyliv", "com.firstlight.vstb7.mobile"):
+                for d_id in online_devs:
+                    try:
+                        res = subprocess.run([adb, "-s", d_id, "shell", "pidof", pkg], capture_output=True, text=True, timeout=1.5)
+                        if res.stdout.strip():
+                            return d_id
+                    except Exception:
+                        pass
         return online_devs[0]
 
     def logcat_cmd(self):
@@ -1563,7 +1564,7 @@ class ExoBridge:
                         print(f"📡 Emitting live event: {norm_event.get('event')} ({norm_event.get('cat')})")
                         ev_cat = norm_event.get("cat")
                         ev_name = norm_event.get("event")
-                        if ev_cat == "Session" and ev_name == "SessionStarted":
+                        if str(ev_cat or "").upper() == "SESSION" and ev_name == "SessionStarted":
                             self.live_events_buffer = []
                         self.live_events_buffer.append(norm_event)
                         if len(self.live_events_buffer) > 3000:

@@ -34,19 +34,31 @@ const source = [
   extractFunction(html, 'renderManifestPopover'),
   extractFunction(html, 'manifestDetailRow'),
   extractFunction(html, 'fmtPeriod'),
+  extractFunction(html, 'mediaFormatFacts'),
+  extractFunction(html, 'formatMismatch'),
 ].join('\n');
 
 /* Minimal stubs for the helpers the extracted code uses. */
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) =>
   ({ '&': '&', '<': '<', '>': '>', '"': '"' }[c]));
 const fmtDur = (ms) => (ms == null ? '—' : `${Math.round(ms)} ms`);
+const fmtKbps = (k) => (k == null || isNaN(k)) ? '—'
+  : (k >= 1000 ? (k / 1000).toFixed(2) + ' Mbps' : Math.round(k) + ' kbps');
+const fmtBitrateRange = (min, max) => {
+  if (min == null && max == null) return '—';
+  if (min == null || max == null) return fmtKbps((min == null ? max : min) / 1000);
+  if (min === max) return fmtKbps(min / 1000);
+  const mbps = max >= 1000000;
+  const num = (v) => mbps ? (v / 1000000).toFixed(2) : String(Math.round(v / 1000));
+  return num(min) + '–' + num(max) + ' ' + (mbps ? 'Mbps' : 'kbps');
+};
 
 let S = null;
-const scope = new Function('S', 'esc', 'fmtDur',
-  `${source}\nreturn {manifestFacts, sessionLiveness, renderManifestPopover, manifestCheckHtml};`);
+const scope = new Function('S', 'esc', 'fmtDur', 'fmtKbps', 'fmtBitrateRange',
+  `${source}\nreturn {manifestFacts, sessionLiveness, renderManifestPopover, manifestCheckHtml, mediaFormatFacts, formatMismatch};`);
 /* The extracted functions close over S, so the scope is built per test state. */
 function makeApi(state) {
-  return scope(state, esc, fmtDur);
+  return scope(state, esc, fmtDur, fmtKbps, fmtBitrateRange);
 }
 
 /* Build the dashboard state the same way the dashboard does for the fields under test:
@@ -149,10 +161,28 @@ const api = makeApi(stateFromSession({
   }));
   const live = api.sessionLiveness();
   check('an unparsed content refresh is not authoritative',
-    live.source === 'unparsed', JSON.stringify(live));
+    live.source === 'inferred', JSON.stringify(live));
+  check('a VOD with an unparsed refresh is not classified as live',
+    live.live === false && live.label === 'VOD', JSON.stringify(live));
   check('the unparsed case is explained', live.note.includes('before the manifest was parsed'));
   const pop = api.renderManifestPopover();
   check('the unparsed case is flagged in the popover', pop.includes('type not captured'));
+}
+
+/* ── 2b. An unparsed refresh on a live-looking session: the heuristics still decide ── */
+{
+  const api = makeApi(stateFromSession({
+    session: { id: 'live-2026-11-06T21-02-48-446Z', packageName: 'live-adb' },
+    events: [
+      {
+        tMs: 51, category: 'MANIFEST', event: 'Refresh', contentKind: 'CONTENT',
+        details: { periodCount: 1, isLive: false, manifestType: null },
+      },
+    ],
+  }));
+  const live = api.sessionLiveness();
+  check('an unparsed refresh does not override the session-id heuristic',
+    live.live === true && live.label === 'live' && live.source === 'inferred', JSON.stringify(live));
 }
 
 /* ── 3. No content refresh at all: the session-id heuristic, marked inferred ── */
@@ -190,6 +220,76 @@ const api = makeApi(stateFromSession({
   const err = makeApi({ manifestCheck: { 0: { status: 'ok', report: { error: 'Not a DASH MPD or HLS playlist.' } } } })
     .manifestCheckHtml(0);
   check('a bridge-side error is shown', err.includes('Not a DASH MPD'));
+}
+
+/* ── 4. The per-chunk media facts (codec, resolution, frame rate, bitrate) ── */
+function chunkEvent(tMs, kind, track, codec, width, height, frameRate, bitrate) {
+  return {
+    tMs, category: 'CHUNK', event: 'Loaded', contentKind: kind,
+    details: {
+      dataType: 'MEDIA', trackTypeName: track, codec,
+      width, height, frameRate, bitrate,
+    },
+  };
+}
+{
+  const api4 = makeApi(stateFromSession({
+    session: { id: 'fmt', packageName: 'com.example' },
+    events: [
+      {
+        tMs: 10, category: 'MANIFEST', event: 'Refresh', contentKind: 'CONTENT',
+        details: { periodCount: 1, isLive: false, manifestType: 'DASH' },
+      },
+      chunkEvent(100, 'CONTENT', 'VIDEO', 'video/avc', 1920, 1080, 60, 5000000),
+      chunkEvent(200, 'CONTENT', 'VIDEO', 'video/avc', 1920, 1080, 60, 5200000),
+      chunkEvent(300, 'AD', 'VIDEO', 'video/avc', 640, 360, 30, 800000),
+      chunkEvent(400, 'AD', 'VIDEO', 'video/avc', 640, 360, 30, 900000),
+    ],
+  }));
+
+  const formats = api4.mediaFormatFacts();
+  check('the chunks are grouped by format', formats.length === 2, JSON.stringify(formats.length));
+  check('the content format is read',
+    formats.some(f => f.kind === 'CONTENT' && f.width === 1920 && f.height === 1080 && f.frameRate === 60));
+  check('the ad format is read',
+    formats.some(f => f.kind === 'AD' && f.width === 640 && f.height === 360 && f.frameRate === 30));
+  check('the chunk count is counted',
+    formats.find(f => f.kind === 'CONTENT').chunks === 2);
+  check('a varying bitrate is shown as a range',
+    formats.find(f => f.kind === 'CONTENT').bitrateMin === 5000000 &&
+    formats.find(f => f.kind === 'CONTENT').bitrateMax === 5200000);
+
+  const mm = api4.formatMismatch(formats);
+  check('the ad and content formats are compared', !!mm && mm.mismatch, JSON.stringify(mm));
+  check('the resolution difference is named', mm.diffs.some(d => d.includes('1920x1080') && d.includes('640x360')));
+  check('the frame-rate difference is named', mm.diffs.some(d => d.includes('frame rate')));
+
+  const pop = api4.renderManifestPopover();
+  check('the popover lists the media formats', pop.includes('Media format (2)'));
+  check('the popover shows the codec', pop.includes('video/avc'));
+  check('the popover shows the resolution', pop.includes('1920x1080') && pop.includes('640x360'));
+  check('the popover shows the frame rate', pop.includes('60 fps') && pop.includes('30 fps'));
+  check('the popover shows the bitrate', pop.includes('Mbps'));
+  check('a varying bitrate is shown as a compact range', pop.includes('5.00–5.20 Mbps'));
+  check('the popover flags the ad format mismatch', pop.includes('different format than the content'));
+}
+
+/* ── 5. No format facts: the table is absent and no mismatch is claimed ── */
+{
+  const api5 = makeApi(stateFromSession({
+    session: { id: 'nofmt', packageName: 'com.example' },
+    events: [
+      {
+        tMs: 10, category: 'MANIFEST', event: 'Refresh', contentKind: 'CONTENT',
+        details: { periodCount: 1, isLive: false, manifestType: 'DASH' },
+      },
+      { tMs: 100, category: 'CHUNK', event: 'Loaded', contentKind: 'CONTENT', details: { dataType: 'MEDIA' } },
+    ],
+  }));
+  check('without facts there are no format rows', api5.mediaFormatFacts().length === 0);
+  check('without facts no mismatch is claimed', api5.formatMismatch() === null);
+  const pop = api5.renderManifestPopover();
+  check('without facts the format table is not shown', !pop.includes('Media format ('));
 }
 
 console.log(failures ? `\n${failures} failure(s)` : '\nall checks passed');
