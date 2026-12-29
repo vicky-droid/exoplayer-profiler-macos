@@ -5,6 +5,7 @@ Version is read from ./VERSION so bumping the release is a one-line change.
 Build with:  ./build_app.sh
 """
 import os
+import shutil
 
 _spec_dir = os.path.dirname(os.path.abspath(SPEC)) if "SPEC" in globals() else os.getcwd()
 try:
@@ -13,17 +14,52 @@ try:
 except OSError:
     APP_VERSION = "0.0.0"
 
+
+def _find_adb_for_bundle():
+    """Find adb on the build machine; it is optional for file-only use."""
+    configured = os.environ.get("EXOPROFILER_ADB_PATH")
+    candidates = [configured] if configured else []
+    path_adb = shutil.which("adb")
+    if path_adb:
+        candidates.append(path_adb)
+
+    for sdk_root in (os.environ.get("ANDROID_SDK_ROOT"), os.environ.get("ANDROID_HOME")):
+        if sdk_root:
+            candidates.append(os.path.join(sdk_root, "platform-tools", "adb"))
+
+    candidates.extend([
+        os.path.expanduser("~/Library/Android/sdk/platform-tools/adb"),
+        os.path.expanduser("~/Android/Sdk/platform-tools/adb"),
+        "/usr/local/bin/adb",
+        "/opt/homebrew/bin/adb",
+    ])
+
+    for candidate in candidates:
+        if candidate and os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            return candidate
+    return None
+
+
+_adb_binary = _find_adb_for_bundle()
+if _adb_binary:
+    print(f"Bundling adb from {_adb_binary}")
+else:
+    print("adb not found; building without bundled adb (live ADB mode requires adb on PATH)")
+
+_datas = [
+    ("dashboard", "dashboard"),
+    ("assets", "assets"),
+    ("bridge", "bridge"),
+    ("VERSION", "."),
+]
+if _adb_binary:
+    _datas.append((_adb_binary, "resources/adb"))
+
 a = Analysis(
     ["app.py"],
     pathex=[_spec_dir],
     binaries=[],
-    datas=[
-        ("dashboard", "dashboard"),
-        ("assets", "assets"),
-        ("bridge", "bridge"),
-        ("VERSION", "."),
-        ("/Users/vignesh/Library/Android/sdk/platform-tools/adb", "resources/adb"),
-    ],
+    datas=_datas,
     hiddenimports=["websockets", "webview", "bridge"],
     hookspath=[],
     hooksconfig={},

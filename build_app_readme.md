@@ -29,8 +29,10 @@ python3 --version        # 3.8+
 # build_app.sh auto-installs pyinstaller + pywebview if missing
 ```
 
-Team members need nothing except the DMG. Optional: `brew install android-platform-tools`
-if they want live ADB mode; file/drop mode works without `adb`.
+Team members need nothing except the DMG. The build bundles `adb` when it is found via
+`EXOPROFILER_ADB_PATH`, `PATH`, `ANDROID_SDK_ROOT`, `ANDROID_HOME`, or standard SDK locations.
+If no `adb` is found, the app still builds and file/drop mode works; live ADB mode requires `adb`
+on the user's `PATH`. Optional: `brew install android-platform-tools`.
 
 Expected sizes: `.app` ~25–40 MB, `.dmg` similar. (`pywebview` reuses macOS system WebKit,
 so it adds only ~5 MB — no bundled Chromium.)
